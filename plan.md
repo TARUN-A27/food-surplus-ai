@@ -22,7 +22,7 @@ Routes tab. The tier hours, the feed check and 0.4 kg per meal are unverified pl
 | 3 | Routing (OR-Tools) | **ACTIVE** |
 | 4 | Three interfaces and waste counter | done, except the Routes tab |
 | 5 | AI-2: text intake | planned |
-| 6 | AI-1: photo recognition | started: suggestion logic done, CLIP model and screen pending |
+| 6 | AI-1: photo recognition | done by the plan's test: 80% category top-1 measured on 60 public photos; tuning open |
 
 After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 and 3.
 
@@ -122,7 +122,39 @@ Done when quantity, category and diet are scored by hand on 10 sample phrases an
   names the range in kg (and meals for people); the supplier can still post. A size guess under
   0.6 confidence says nothing. Its accuracy is unmeasured: CLIP has no sense of scale, so it
   needs the labelled photos too.
-- [ ] About 50 hand-labelled food photos (none exist yet), and the measured top-1 accuracy
+- [x] The accuracy script (`intake/measure_photos.py`): scores the photos listed in
+  `data/photos/labels.csv` (columns `file,category,diet` and an optional `kg`) and prints the
+  category top-1 accuracy, diet accuracy, how many wrong answers were not flagged for review,
+  the mix-ups and the size check. Run: `uv run --extra photo python -m intake.measure_photos`.
+  Dry-run only on drawn stand-in images, so it has measured nothing about food yet.
+- [x] 60 labelled food photos in `data/photos/` (git-ignored) and the measured result below.
+  They are public photos from Wikimedia Commons (CC BY-SA, CC BY, CC0 or public domain; authors
+  and links in `data/photos/SOURCES.csv`, needed if any is ever shown). 98 were found by search
+  and every one was checked by eye for the right food and no people; 60 were kept. Claude set
+  the labels (from the search, corrected by eye); no team member has checked them yet.
+- [ ] Tune the phrases and the 0.6 line, on half the photos and checked on the other half. Never
+  report accuracy on the photos that were used to tune.
+
+**Measured on 2026-11-30, 60 photos, with the placeholder phrases and a 0.6 review line:**
+
+| | |
+|---|---|
+| Category top-1 accuracy | 48 of 60 (80%) |
+| Diet accuracy | 54 of 60 (90%) |
+| Flagged for review | 10 of 60 |
+| Wrong and not flagged | 10 of 60 |
+
+By category: bread 7 of 7, cooked_meal 11 of 11, cut_fruit 12 of 12, gravy_dairy 8 of 12,
+produce 7 of 10, scraps 3 of 8. Weak spots: whole bananas were called cut fruit (3 produce),
+banana peels and mouldy bread were called cut fruit and bread (5 scraps), some curries were
+called cooked meal. Diet: 3 non-veg rice dishes were called veg, and mouldy bread and compost were
+called non-veg. Not measured: the size ranges (the photos have no true kg).
+
+Read it with care. These are tidy public photos, not kitchen leftovers, so real donor photos
+will probably score lower. Each category has 7 to 12 photos, so one photo moves it 8 to 14
+points. `data/photos/` sits in a OneDrive folder on this machine and may sync to the cloud:
+harmless for these, but a donor's photos would leave the computer (NFR-5), so keep any real
+ones outside OneDrive.
 
 The phrases and the 0.6 threshold are unverified placeholders until the photo set scores them.
 A plain orange square scored 0.71 for category and 0.75 for diet, above the 0.6 review line:
