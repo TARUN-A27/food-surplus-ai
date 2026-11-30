@@ -1,6 +1,9 @@
 """Score the photo classifier on hand-labelled photos (plan.md, Phase 6).
 
-    uv run --extra photo python -m intake.measure_photos [data/photos/labels.csv]
+    uv run --extra photo python -m intake.measure_photos [data/photos/labels.csv] [--split tune|test]
+
+--split scores only one half (see `select`): tune the phrases on `tune`, then score `test` once
+and report that number. A number from photos used to tune is not a measurement.
 
 labels.csv sits next to the photos, one row per photo:
 
@@ -24,6 +27,7 @@ from intake.photo_classifier import (
     CATEGORY_PHRASES,
     CONFIDENCE,
     DIET_PHRASES,
+    REVIEW_BELOW,
     Scorer,
     Suggestion,
     suggest,
@@ -90,6 +94,19 @@ def measure(photos: list[Photo], scorer: Scorer) -> tuple[list[tuple[Photo, Sugg
     return scored, unreadable
 
 
+def select(photos: list[Photo], split: str) -> list[Photo]:
+    """Half the photos, so tuning and testing never share one. Within each category and diet,
+    sorted by file name, 'tune' takes the first half (rounded up) and 'test' takes the rest."""
+    groups: dict[tuple[str, str], list[Photo]] = {}
+    for photo in sorted(photos, key=lambda p: p.file.name):
+        groups.setdefault((photo.category, photo.diet), []).append(photo)
+    chosen = []
+    for group in groups.values():
+        cut = (len(group) + 1) // 2
+        chosen += group[:cut] if split == "tune" else group[cut:]
+    return chosen
+
+
 def _share(count: int, total: int) -> str:
     return f"{count} of {total} ({count / total:.0%})"
 
@@ -112,7 +129,7 @@ def report(scored: list[tuple[Photo, Suggestion]], unreadable: list[str]) -> str
     lines += [
         f"Category top-1 accuracy: {_share(sum(right_category), n)}",
         f"Diet accuracy: {_share(sum(right_diet), n)}",
-        f"Flagged for review (confidence under {CONFIDENCE:.0%}): {_share(sum(flagged), n)}",
+        f"Flagged for review (confidence under {REVIEW_BELOW:.0%}): {_share(sum(flagged), n)}",
         f"Wrong and not flagged: {_share(sum(quiet_misses), n)}",
         "By category:",
     ]
@@ -155,11 +172,21 @@ def report(scored: list[tuple[Photo, Suggestion]], unreadable: list[str]) -> str
 
 
 def main(argv: list[str] | None = None) -> None:
-    path = Path((argv if argv is not None else sys.argv[1:] or [DEFAULT_LABELS])[0])
+    args = list(sys.argv[1:] if argv is None else argv)
+    split = None
+    if "--split" in args:
+        at = args.index("--split")
+        split = args[at + 1] if at + 1 < len(args) else ""
+        del args[at : at + 2]
+        if split not in ("tune", "test"):
+            sys.exit("--split takes tune or test")
     try:
-        photos = load_labels(path)
+        photos = load_labels(Path(args[0] if args else DEFAULT_LABELS))
     except (ValueError, OSError) as error:
         sys.exit(str(error))
+    if split:
+        photos = select(photos, split)
+        print(f"Half: {split} ({len(photos)} photos)")
     print(report(*measure(photos, clip_scores)))
 
 

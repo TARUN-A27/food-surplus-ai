@@ -23,7 +23,7 @@ loading are unverified placeholders (open question 1).
 | 3 | Routing (OR-Tools) | done |
 | 4 | Three interfaces and waste counter | done |
 | 5 | AI-2: text intake | built, hand scoring open |
-| 6 | AI-1: photo recognition | done by the plan's test: 80% category top-1 measured on 60 public photos; tuning open |
+| 6 | AI-1: photo recognition | done: 82% category top-1 on a held-out half (28 public photos) after tuning |
 
 After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 and 3.
 
@@ -140,7 +140,8 @@ Known gaps from the Phase 5 review:
 ## Phase 6: AI-1 photo recognition
 
 - [x] Suggestion logic (`intake/photo_classifier.py`): phrases for each category and diet,
-  a confidence from the scores, and a review flag below 0.6. Tested with a stand-in scorer.
+  a confidence from the scores, and a review flag below 0.75 (tuned, see below). Tested with a
+  stand-in scorer.
 - [x] The CLIP scorer (`intake/clip_scorer.py`): `openai/clip-vit-base-patch32`, in the optional
   `photo` extra (`uv sync --extra photo`). The first call downloads the model (about 600 MB).
   Run only on a generated picture so far, never on food photos. Its test runs only where the
@@ -158,17 +159,43 @@ Known gaps from the Phase 5 review:
 - [x] The accuracy script (`intake/measure_photos.py`): scores the photos listed in
   `data/photos/labels.csv` (columns `file,category,diet` and an optional `kg`) and prints the
   category top-1 accuracy, diet accuracy, how many wrong answers were not flagged for review,
-  the mix-ups and the size check. Run: `uv run --extra photo python -m intake.measure_photos`.
-  Dry-run only on drawn stand-in images, so it has measured nothing about food yet.
+  the mix-ups and the size check. Run: `uv run --extra photo python -m intake.measure_photos`;
+  add `--split tune` or `--split test` to score one half (see the next items).
 - [x] 60 labelled food photos in `data/photos/` (git-ignored) and the measured result below.
   They are public photos from Wikimedia Commons (CC BY-SA, CC BY, CC0 or public domain; authors
   and links in `data/photos/SOURCES.csv`, needed if any is ever shown). 98 were found by search
   and every one was checked by eye for the right food and no people; 60 were kept. Claude set
   the labels (from the search, corrected by eye); no team member has checked them yet.
-- [ ] Tune the phrases and the 0.6 line, on half the photos and checked on the other half. Never
-  report accuracy on the photos that were used to tune.
+- [x] Tune the phrases and the review line without grading on the photos used to tune. The photos
+  are split in half by `--split`: within each category and diet, sorted by file name, the first
+  half tunes and the rest tests (32 and 28 photos). The baseline on the test half was taken
+  before any change. Four category phrase sets and three diet sets were tried on the tune half
+  only. New category phrases won (27 to 30 of 32 there): each names what tells it from its
+  look-alike, "cut" against "whole", and scraps as waste, peels and mould. No diet set beat the
+  current one, so diet is unchanged. The review line moved from 0.6, which caught none of the tune
+  half's 4 wrong answers, to 0.75, the lowest line leaving at most 1 undetected. The test half
+  was then scored once. I had already seen the whole set's errors from the first run, so treat
+  the gain as slightly optimistic.
 
-**Measured on 2026-11-30, 60 photos, with the placeholder phrases and a 0.6 review line:**
+**Result on the held-out half (28 photos, 2026-11-30):**
+
+| | Before tuning | After tuning |
+|---|---|---|
+| Category top-1 accuracy | 21 of 28 (75%) | 23 of 28 (82%) |
+| Diet accuracy | 24 of 28 (86%) | 24 of 28 (86%) |
+| Flagged for review | 5 of 28 (18%), line 0.6 | 13 of 28 (46%), line 0.75 |
+| Wrong and not flagged | 6 of 28 | 3 of 28 |
+
+Two more photos right is inside the noise of 28 photos. The clearer gain is that the review
+line now catches more: of the 8 photos with a wrong answer, 5 are flagged. The cost is that
+nearly half of all photos show the "Not sure" warning, and only 5 of those 13 were really
+wrong. A person still confirms every batch, so a flag only asks for a check. By category after
+tuning: bread 3 of 3, cooked_meal 3 of 5, cut_fruit 6 of 6, gravy_dairy 5 of 5, produce 4 of 5,
+scraps 2 of 4. Still wrong: two veg thalis called gravy, mouldy bread and a banana peel (scraps),
+a banana bunch called scraps, and two non-veg rice dishes called veg. The whole set is not
+re-scored, since half of it was used to tune.
+
+**Baseline before tuning, all 60 photos (2026-11-30, first phrases, line 0.6):**
 
 | | |
 |---|---|
@@ -189,15 +216,19 @@ points. `data/photos/` sits in a OneDrive folder on this machine and may sync to
 harmless for these, but a donor's photos would leave the computer (NFR-5), so keep any real
 ones outside OneDrive.
 
-The phrases and the 0.6 threshold are unverified placeholders until the photo set scores them.
-A plain orange square scored 0.71 for category and 0.75 for diet, above the 0.6 review line:
-the model must pick one of the phrases and has no "not food" answer, so a confidence over
-0.6 does not yet mean the photo is food.
 The diet phrases name no "no meat", because CLIP ignores negation: with it, MUTTON BIRYANI was
-called veg at 0.96. On six words drawn on cards (not photos) the diet was then right 5 of 6;
-DAL RICE was called non-veg at 0.93. Only the labelled photos can say how it does on food.
+called veg at 0.96.
 
-Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured.
+Still open, none of it blocking:
+- No "not food" answer: the model must pick one of the phrases, so a plain orange square scored
+  0.71 for category and 0.75 for diet with the first phrases. Not re-checked with the new ones.
+- A team member should check the 60 labels, and a few real donor photos (kept outside OneDrive)
+  would say how far the public-photo numbers carry over.
+- The size ranges (0.4 to 3, 2 to 30, 20 and up kg) are still placeholders: the photos have no
+  true kg, so they are not measured.
+
+Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured: met, on a
+held-out half, above.
 
 ## Stretch
 

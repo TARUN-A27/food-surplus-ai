@@ -6,7 +6,7 @@ read, never saved (NFR-5).
 
 `Scorer` is the CLIP call: it takes the photo bytes and some phrases and returns one
 similarity score per phrase, as CLIP logits (cosine similarity times its scale of about 100).
-Raw cosines would make every answer look unsure. The CLIP scorer is not written yet, so
+Raw cosines would make every answer look unsure. The real scorer is `intake.clip_scorer`;
 tests use a stand-in.
 """
 
@@ -14,15 +14,16 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass
 
-# Placeholders: the phrases and the threshold are unverified until scored on the hand-labelled
-# photo set (plan.md, Phase 6).
+# Category phrases and the review line were tuned on one half of the labelled photos and scored
+# on the other (plan.md, Phase 6). Each phrase names what tells it from the one it is mixed up
+# with: "cut" against "whole", and scraps as waste, peels and mould.
 CATEGORY_PHRASES = {
-    "cooked_meal": "a photo of a cooked meal of rice, curry or biryani",
-    "gravy_dairy": "a photo of dal, gravy, curd or milk",
-    "cut_fruit": "a photo of cut fruit",
-    "bread": "a photo of bread, rotis or chapatis",
-    "produce": "a photo of raw vegetables or whole fruit",
-    "scraps": "a photo of plate scraps and leftover waste",
+    "cooked_meal": "a photo of a plate of cooked rice or a cooked meal",
+    "gravy_dairy": "a photo of a bowl of curry, dal, gravy, curd or yogurt",
+    "cut_fruit": "a photo of fruit that has been peeled and cut into slices or pieces",
+    "bread": "a photo of bread, rotis, chapatis or naan",
+    "produce": "a photo of whole uncut raw vegetables or whole fruit",
+    "scraps": "a photo of food waste: peels, rotten or mouldy food and leftovers",
 }
 # CLIP ignores negation: "no meat" pulled meat dishes towards veg, so the veg phrase names no meat.
 DIET_PHRASES = {
@@ -37,7 +38,8 @@ SIZE_PHRASES = {
     "large": "a photo of a big pot, a heap or many trays of food",
 }
 SIZE_KG = {"small": (0.4, 3), "medium": (2, 30), "large": (20, math.inf)}
-CONFIDENCE = 0.6
+REVIEW_BELOW = 0.75  # category or diet under this goes to a person; 0.6 caught none of the tune half's errors
+CONFIDENCE = 0.6  # a size guess under this says nothing; the size ranges are not measured
 
 Scorer = Callable[[bytes, list[str]], list[float]]
 
@@ -53,7 +55,7 @@ class Suggestion:
 
     @property
     def needs_review(self) -> bool:
-        return min(self.category_confidence, self.diet_confidence) < CONFIDENCE
+        return min(self.category_confidence, self.diet_confidence) < REVIEW_BELOW
 
     @property
     def kg_range(self) -> tuple[float, float]:
