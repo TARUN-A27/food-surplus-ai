@@ -76,5 +76,5 @@ storage, cooked)`, `Spoken(items, by_model, unlisted)`,
 
 - [ ] Run the three recorded clips through the whole pipeline; check the screens in a browser;
   security check of the new inputs.
-- [ ] `requirement.md` (FR-33, NFR-5), `design.md`, `product.md`, `plan.md`, `README.md`,
+- [ ] `requirement.md` (FR-37, NFR-5), `design.md`, `product.md`, `plan.md`, `README.md`,
   `skill.md`; restart the app for the user's test.

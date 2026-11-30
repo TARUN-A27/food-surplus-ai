@@ -48,7 +48,8 @@ Three interfaces and seven screens: [design.md](design.md).
 
 ## Non-goals (first build)
 
-- Logins, payments, real NGO verification
+- Real accounts, payments, real NGO verification. (Fixed demo logins for the hosted app came
+  later: [hosting and logins](docs/superpowers/specs/2026-12-01-hosting-and-login-design.md).)
 - Consumer interfaces
 - Live traffic, rerouting during a trip. (A driver screen that shares a phone's GPS position
   came in later: [vehicle tracking](docs/superpowers/specs/2026-12-01-vehicle-tracking-design.md).)

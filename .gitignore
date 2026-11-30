@@ -8,3 +8,4 @@ data/photos*/
 .ipynb_checkpoints/
 .DS_Store
 voice_log.jsonl
+demo-logins.txt

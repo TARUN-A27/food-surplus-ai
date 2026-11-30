@@ -179,3 +179,110 @@ def test_every_table_has_row_level_security_on(pg):
     assert [row[0] for row in off] == []
     assert count(pg, "matches") == 0
     pg.commit()
+
+
+def test_the_admin_data_layer_works_on_postgres(pg):
+    from store import auth, manage
+
+    seed(pg, DATA_DIR, NOW)
+    place = {"lat": 12.9, "lon": 77.5}
+    donor = manage.add_row(pg, "donors", {"name": "Spare Kitchen", **place})
+    manage.change_row(pg, "donors", donor, {"name": "Renamed", **place})
+    receiver = manage.add_row(pg, "receivers", {
+        "name": "Spare Shelter", "type": "ngo", **place, "capacity_kg": 80,
+        "opens": "08:00", "closes": "20:00", "accepts_diet": "veg_only",
+    })
+    vehicle = manage.add_row(pg, "vehicles", {
+        "name": "Spare Van", "capacity_kg": 150, "insulated": 1, "use": "food",
+        "start_lat": 12.9, "start_lon": 77.5,
+    })
+    assert pg.execute("SELECT name FROM donors WHERE id = ?", (donor,)).fetchone()[0] == "Renamed"
+
+    # A refused row must leave the connection usable: the transaction was rolled back.
+    with pytest.raises(ValueError, match="opening time must be before"):
+        manage.add_row(pg, "receivers", {
+            "name": "Late", "type": "ngo", **place, "capacity_kg": 5,
+            "opens": "21:00", "closes": "20:00", "accepts_diet": "any",
+        })
+    with pytest.raises(ValueError, match="Type cannot be changed"):
+        manage.change_row(pg, "receivers", receiver, {
+            "name": "Spare Shelter", "type": "compost_unit", **place, "capacity_kg": 80,
+            "opens": "08:00", "closes": "20:00", "accepts_diet": "any",
+        })
+    assert manage.locked_columns(pg, "vehicles", vehicle) == {"use"}
+
+    actions.save_position(pg, vehicle, 12.9, 77.5, 10, NOW)
+    manage.remove_row(pg, "vehicles", vehicle)  # its position goes first
+    manage.remove_row(pg, "receivers", receiver)
+    manage.remove_row(pg, "donors", donor)
+    assert manage.overview(pg)["donors"] == 30
+
+
+def test_a_row_with_history_is_refused_on_postgres_before_the_database_is_asked(pg):
+    from store import manage
+
+    seed(pg, DATA_DIR, NOW)
+    owner = pg.execute("SELECT donor_id FROM batches LIMIT 1").fetchone()[0]
+    with pytest.raises(ValueError, match="part of .* batch"):
+        manage.remove_row(pg, "donors", owner)
+    assert count(pg, "donors", f"id = {owner}") == 1
+
+
+def test_accounts_are_made_listed_reset_and_removed_on_postgres(pg):
+    from store import auth, manage
+
+    seed(pg, DATA_DIR, NOW)
+    password = manage.create_account(pg, "boss1", "admin")
+    manage.create_account(pg, "kitchen1", "supplier", 3)
+    assert auth.log_in(pg, "boss1", password, NOW)["role"] == "admin"
+    with pytest.raises(ValueError, match="That username is taken"):
+        manage.create_account(pg, "BOSS1", "admin")
+
+    listed = manage.accounts(pg)
+    assert [a["username"] for a in listed] == ["kitchen1", "boss1"]
+    assert listed[0]["party_name"] == "Sample Hostel 3"
+    assert manage.overview(pg)["accounts:admin"] == 1
+
+    new = manage.reset_password(pg, "boss1")
+    assert auth.log_in(pg, "boss1", new, NOW)["username"] == "boss1"
+    with pytest.raises(ValueError, match="Keep at least one admin"):
+        manage.delete_account(pg, "boss1", me="kitchen1")
+    manage.delete_account(pg, "kitchen1", me="boss1")
+    assert count(pg, "users") == 1
+
+
+def test_a_batch_and_a_delivery_are_cleaned_up_on_postgres(pg):
+    from store import manage
+
+    seed(pg, DATA_DIR, NOW)
+    batch = pg.execute(
+        "INSERT INTO batches (donor_id, tier, category, diet, quantity_kg, cooked_at, storage,"
+        " feed_check, deadline) VALUES (1, 'people', 'bread', 'veg', 10, ?, 'room', 0, ?)"
+        " RETURNING id",
+        (NOW.isoformat(), (NOW + timedelta(hours=3)).isoformat()),
+    ).fetchone()[0]
+    match = pg.execute(
+        "INSERT INTO matches (batch_id, receiver_id, quantity_kg, status, offered_at)"
+        " VALUES (?, 1, 4, 'accepted', ?) RETURNING id",
+        (batch, NOW.isoformat()),
+    ).fetchone()[0]
+    pg.commit()
+
+    manage.drop_match(pg, match)
+    assert pg.execute("SELECT status FROM matches WHERE id = ?", (match,)).fetchone()[0] == "dropped"
+    with pytest.raises(ValueError, match="Only an offer or an accepted delivery"):
+        manage.drop_match(pg, match)
+    assert manage.remove_batch(pg, batch) == 1
+    assert count(pg, "batches", f"id = {batch}") == 0
+
+
+def test_an_export_is_a_csv_with_the_header_on_postgres(pg):
+    from store import manage
+
+    seed(pg, DATA_DIR, NOW)
+    lines = manage.export_csv(pg, "donors").splitlines()
+    assert lines[0] == "id,name,lat,lon" and len(lines) == 31
+    assert manage.export_csv(pg, "matches").splitlines() == [
+        "id,batch_id,receiver_id,quantity_kg,status,received_kg,offered_at,received_at,"
+        "vehicle_id,pickup_at,deliver_at,picked_up_at"
+    ]

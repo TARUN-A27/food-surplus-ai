@@ -26,7 +26,7 @@ def planned_match(conn):
 
 def test_the_schema_has_positions_and_a_picked_up_time():
     conn = database()
-    assert SCHEMA_VERSION == 4
+    assert SCHEMA_VERSION >= 4
     assert positions(conn) == []
     assert saved(conn, add_match(conn))["picked_up_at"] is None
 

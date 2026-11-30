@@ -22,7 +22,8 @@ same day in the Ledger look.** Items marked *(proposed)* have not been agreed.
 
 - **Name:** sur⁺ ("surplus"), with a bowl-and-leaf mark. No "Food" in the name.
 - **Top bar** in place of a sidebar: the name, the role switch (Supplier, Receiver,
-  Coordinator), which supplier or receiver, then "Sample data (synthetic)". The role switch is
+  Driver, Coordinator, Admin), which supplier, receiver or vehicle, then "Sample data (synthetic)".
+  With logins on there is no role switch: the bar shows who is signed in, and Sign out. The role switch is
   in view on every screen, and the bar wraps on a phone. Streamlit's Deploy button is hidden.
 - **Main area:** one tab per screen, each with one page title, in a centred column up to
   1180 px. Two-column screens put the main task left and the summary or table right. A receiver
@@ -104,6 +105,12 @@ Figures in the "Deliver by" time and the Impact legend are tabular.
 | 5 | Coordinator: Matches | Headline of batches needing an offer; counts of Waiting, Offered, On the way and Expired; food not offered yet; offers and deliveries | Run matching | "Everything open has been offered." and "No offers yet. Run matching." | 14 to 17 |
 | 6 | Coordinator: Routes | A card per vehicle with its stops (time, pick up or drop off, place, food, quantity, deliver by); waiting and dropped | Plan routes | "Nothing accepted yet." | 18, 19 |
 | 7 | Coordinator: Impact | Total kept out of landfill; a bar and figures for people, animals and compost; confirmed deliveries | none | "0 kg kept out of landfill", "Nothing confirmed yet." | 20 |
+| 8 | Sign in (hosted app) | A username and a password, nothing else | Sign in | "Wrong username or password.", "Too many wrong tries. Try again in 5 min." | 33 |
+| 9 | Driver: Your stops | Share my location (start and stop), then the vehicle's stops in order | Start sharing; Picked up | "No stops planned for this vehicle. The coordinator plans routes." | 29 to 32 |
+| 10 | Admin: Overview | Counts of donors, receivers, vehicles, batches, matches and accounts, what is in each, and a CSV download for each data table | none | none | 34 |
+| 11 | Admin: Donors, Receivers, Vehicles | The rows as a table, then Add and Change or remove (fields that cannot change now are greyed out and named; removing needs a tick) | Add; Save changes | A refused change says why; "No donors yet." | 34, 36 |
+| 12 | Admin: Accounts | Every account with its role, what it acts for and whether it is locked; make an account, a new password (shown once), unlock, remove | Make account | "No accounts yet." | 35 |
+| 13 | Admin: Food and matches | Batches and offers, newest first; remove a batch; drop an offer or delivery | none | "No batches yet.", "Nothing offered yet." | 34 |
 
 Why a batch has no match (FR-21) and the route map (FR-22) are not built.
 
@@ -114,6 +121,7 @@ Why a batch has no match (FR-21) and the route map (FR-22) are not built.
 | sur⁺ | The app |
 | Supplier | A donor (code and data say `donor`) |
 | Receiver | An NGO, animal shelter or compost unit |
+| Admin | A person who manages the data and the accounts |
 | People, Animals, Compost | The three tiers |
 | Deliver by | The expiry deadline |
 | Continue, Back | Moving between the posting steps |

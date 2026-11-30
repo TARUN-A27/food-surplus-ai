@@ -55,6 +55,28 @@ uv run --extra cloud --env-file .env pytest tests/test_cloud.py   # live checks 
 
 Run only `tests/test_cloud.py` with `--env-file`: it sets `FOOD_DB`, which the other tests must not see.
 
+Logins and hosting: the hosted app signs people in (`FOOD_AUTH=on`; the local demo stays open).
+`python -m store.db` replaces the data and every account, so make the accounts after it:
+
+```powershell
+uv run --extra cloud --env-file .env python -m store.auth   # 2 demo accounts per role; passwords saved to demo-logins.txt
+$env:FOOD_AUTH = "on"; uv run --extra cloud --env-file .env streamlit run app.py   # try the sign-in page here
+docker build -t sur-plus .                                  # the image a host runs
+docker run --rm -p 8501:8501 -e FOOD_DB="<the address from .env>" sur-plus
+```
+
+Vercel cannot run Streamlit, so go live on a Docker host. Rotate the `sur_app` password first
+and give the host only the new address, as its `FOOD_DB` setting. Never put it in the repository.
+
+- Render: New, Blueprint, pick the repository (the GitHub owner must allow Render to see it).
+  Render reads `render.yaml` and asks for `FOOD_DB`. The free plan sleeps when idle.
+- Railway: `railway login`, `railway init`, `railway variables set FOOD_DB=<address>`,
+  `railway up` (it builds the `Dockerfile` from this folder), then `railway domain`.
+
+Open the https address and sign in with a line from `demo-logins.txt`. The `admin1` and
+`admin2` logins open the Admin screen, which can change and delete everything the app holds:
+give them only to people who may.
+
 Without `FOOD_DB` everything stays in SQLite on this computer, and the other tests never
 touch Supabase. The address, password included, belongs only in `.env`.
 

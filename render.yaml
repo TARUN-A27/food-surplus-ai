@@ -1,0 +1,13 @@
+# Render blueprint: New > Blueprint, then pick this repository.
+# FOOD_DB (the Supabase address, with its password) is typed into the dashboard, not kept here.
+services:
+  - type: web
+    name: sur-plus
+    runtime: docker
+    plan: free
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: FOOD_DB
+        sync: false
+      - key: FOOD_AUTH
+        value: "on"

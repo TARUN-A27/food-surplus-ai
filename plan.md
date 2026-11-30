@@ -7,7 +7,7 @@ Last updated: 2026-12-01.
 
 ## Current focus
 
-Voice intake (Phase 9) is built on branch `feat/voice-intake` and waits for the user's test.
+Voice intake (Phase 11) is built on branch `feat/voice-intake` and waits for the user's test.
 The screens are redrawn in the monochrome Ledger look and the app is named sur⁺ (branch
 `feat/ledger-redesign`, see Redesign below). Phases 0 to 6 are built: a batch goes from a supplier's post (typed by hand, or filled from a
 message or a photo) through matching, acceptance and pickup routes to a receiver's receipt,
@@ -29,7 +29,9 @@ unverified placeholders (open question 1).
 | 6 | AI-1: photo recognition | done: a classifier trained on 562 public photos scores 95% category and 91% diet on 74 never-seen ones; label check open, size unmeasured |
 | 7 | Vehicle tracking: a driver's phone shares its GPS position | built and checked with a faked phone; real phone open |
 | 8 | The database in Supabase (schema `sur`), SQLite still the default | built, tested and run on Supabase; password to rotate, Receiver screen not yet looked at there |
-| 9 | AI-3: voice intake | built, the user's test open |
+| 9 | Hosting: a sign-in page with demo logins, and a Docker image | built; the image ran here and was signed in to; not live until someone makes the host account |
+| 10 | The Admin panel: manage the data and the accounts | built and tested; used in a browser on Supabase; not tried on a real phone |
+| 11 | AI-3: voice intake | built, the user's test open |
 
 After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 and 3.
 
@@ -417,6 +419,54 @@ Known gaps, none of which breaks a rule:
   synthetic.
 - The login has no password in any file; the address lives in `.env`, which git ignores.
 
+## Phase 9: hosting and logins
+
+Asked for on 2026-12-01: run sur⁺ in Vercel and make it live. Vercel cannot run a Streamlit
+server, so a Docker host (Render or Railway) was chosen, behind a sign-in page with 2 demo
+logins for each role. [Design](docs/superpowers/specs/2026-12-01-hosting-and-login-design.md).
+FR-33, NFR-10.
+
+- [x] `users` table (schema 5), salted scrypt hashes, a lockout, 8 demo accounts
+  (`python -m store.auth`, saved to `demo-logins.txt`, which git ignores)
+- [x] The sign-in page and a signed-in shell: role and party fixed by the account, Sign out.
+  `FOOD_AUTH=on` turns it on; left off, the local demo is unchanged
+- [x] `Dockerfile`, `.dockerignore`, `render.yaml`. The image ran here against Supabase, as a
+  normal user, with no `.env` or logins file inside, and a login worked in a browser
+- [x] The 8 demo accounts exist in the Supabase `sur` schema (the sample data was rebuilt)
+- [ ] Rotate the `sur_app` password, then give the host the new address as `FOOD_DB`
+- [ ] Make the host account and deploy (steps in `skill.md`), then open the live address
+- [ ] Try the live site on a phone, including the driver's GPS over https
+
+Known gaps, none of which breaks a rule:
+
+- The demo passwords are shared secrets: no sign-up, change or reset.
+- An account acts only for its own party because of what its screen shows; `store/actions.py`
+  does not check it.
+- Render's free plan sleeps when idle and has 512 MB of memory; it was not run there.
+- The app and its data share the Lore MVP's Supabase project.
+
+## Phase 10: the Admin panel
+
+Asked for on 2026-12-01: an admin panel for managing the overall data.
+[Design](docs/superpowers/specs/2026-12-01-admin-panel-design.md). FR-34 to FR-36.
+
+- [x] `admin` role (schema 6), with demo logins `admin1` and `admin2`
+- [x] `store/manage.py`: add, change and remove donors, receivers and vehicles; accounts; remove
+  a batch; drop an offer or delivery; counts; CSV export. Refusals say why and hold no name
+- [x] `ui/admin.py`: Overview, Donors, Receivers, Vehicles, Accounts, Food and matches. The
+  chosen tab is remembered and only it is drawn
+- [x] Tests on SQLite and on Supabase (`sur_test`); the screen used in a browser on Supabase
+  and at 375 px
+- [ ] Try it on a real phone
+
+Known gaps, none of which breaks a rule:
+
+- No log of who changed what, and `admin1` and `admin2` are shared logins.
+- A row with history cannot be retired, only left alone: there is no inactive flag.
+- One row is changed at a time; there is no import or bulk edit.
+- Nothing in `store/manage.py` checks who is calling it; the screen is only reached by an
+  Admin account.
+
 ## Redesign: the Ledger look
 
 Asked for on 2026-11-30: easy to use, simple, attractive, one colour. Mock-ups approved the
@@ -439,7 +489,7 @@ Known gaps from the redesign checks, none of which breaks a rule:
 - A long name is cut short in the top bar's picker and in table cells (whole when opened).
 - Dropdown list rows are 40 px high, under the 44 px touch size.
 
-## Phase 9: AI-3 voice intake
+## Phase 11: AI-3 voice intake
 
 Asked for on 2026-11-30: say the food instead of typing it, several at once, in English, Tamil
 or Hindi. [Design](docs/superpowers/specs/2026-11-30-voice-intake-design.md) and
@@ -508,6 +558,8 @@ read: "before 2 hours" as a cooked time ("2 hours ago" is), and amounts whose un
 | 2026-11-30 | The app listens on localhost only (`.streamlit/config.toml`): it has no login and now takes photo uploads. A phone demo needs `--server.address 0.0.0.0`. |
 | 2026-11-30 | The app is named sur⁺. The folder, repository and package names stay. |
 | 2026-11-30 | The screens use the Ledger look (black, white and grey), restyled inside Streamlit rather than rebuilt as a web front end. |
+| 2026-12-01 | An Admin role manages the overall data from the app: donors, receivers and vehicles, accounts, and clean-up of food. A reset to the sample data, an audit log and a CSV import were left out. |
+| 2026-12-01 | sur⁺ goes live on a Docker host (Render or Railway), not Vercel, which cannot run a Streamlit server. The hosted app (`FOOD_AUTH=on`) signs people in with 2 demo accounts per role; the local demo stays open and offline. |
 | 2026-12-01 | The database can live in Supabase: schema `sur` in the `lore_mvp` project (a new project was refused by the free plan), reached by a login that owns only that schema. SQLite stays the default so the app runs offline and the tests need no server. |
 | 2026-12-01 | Vehicle tracking uses the driver's phone GPS, not a simulation. The app keeps only the latest position, deletes it when sharing stops, and stays on localhost unless someone opens it on purpose. |
 | 2026-11-30 | Voice: Whisper large-v3-turbo on this computer, several foods per recording, one Post for the checked list, recordings not saved, their text logged. |

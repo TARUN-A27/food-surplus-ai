@@ -8,16 +8,19 @@ from intake.units import IST
 from match.runs import refresh
 from store import cloud, queries
 from store.db import DATA_DIR, open_database
-from ui import coordinator, driver, receiver, style, supplier
+from ui import admin, coordinator, driver, login, receiver, style, supplier
 
 # FOOD_DB points the tests (or a second demo) at another database file, or at the Supabase
 # database when it is a postgresql:// URL (kept in .env).
 DATABASE = os.environ.get("FOOD_DB") or DATA_DIR / "app.db"
+# The hosted app sets FOOD_AUTH=on: everyone signs in, and the account fixes the role and who
+# it acts for. Left off, the app is the open, localhost-only demo with a role menu.
+AUTH = os.environ.get("FOOD_AUTH", "off") == "on"
 # What suppliers say is logged on this computer: beside a database file, else in data/.
 VOICE_LOG = (
     DATA_DIR / "app.db" if cloud.is_url(DATABASE) else Path(DATABASE)
 ).with_name("voice_log.jsonl")
-ROLES = ("Supplier", "Receiver", "Driver", "Coordinator")
+ROLES = ("Supplier", "Receiver", "Driver", "Coordinator", "Admin")
 
 
 def pick(label, rows, key):
@@ -39,10 +42,11 @@ bar = st.container(
     horizontal_alignment="distribute",
 )
 bar.html(style.BRAND, width="content")
-role = bar.segmented_control(
-    "Role", ROLES, default="Supplier", key="role", required=True, width="content",
-    label_visibility="collapsed",
-)
+if not AUTH:
+    role = bar.segmented_control(
+        "Role", ROLES, default="Supplier", key="role", required=True, width="content",
+        label_visibility="collapsed",
+    )
 who = bar.container(horizontal=True, vertical_alignment="center", width="content")
 now = datetime.now(IST)
 try:
@@ -50,14 +54,25 @@ try:
 except ValueError as error:
     st.error(str(error))
     st.stop()
+
+if AUTH:
+    account = login.signed_in(conn, now)  # no account: the sign-in page, and the run stops
+    role, chosen = account["role"].capitalize(), account["party_id"]
+    # st.text: a stored name is never read as Markdown or turned into a link.
+    who.text(f"{account['username']} · {account['display']}", width="content")
+    if who.button("Sign out", key="sign_out"):
+        login.sign_out()
+        conn.close()
+        st.rerun()
 refresh(conn, now)  # lapse unanswered offers and expire old batches before drawing
 
-if role == "Supplier":
-    chosen = pick("Supplier", queries.donors(conn), "donor")
-elif role == "Receiver":
-    chosen = pick("Receiver", queries.receivers(conn), "receiver")
-elif role == "Driver":
-    chosen = pick("Vehicle", queries.vehicles(conn), "vehicle")
+if not AUTH:  # with logins, who the account acts for is fixed
+    if role == "Supplier":
+        chosen = pick("Supplier", queries.donors(conn), "donor")
+    elif role == "Receiver":
+        chosen = pick("Receiver", queries.receivers(conn), "receiver")
+    elif role == "Driver":
+        chosen = pick("Vehicle", queries.vehicles(conn), "vehicle")
 who.caption("Sample data (synthetic)", width="content")
 
 if role == "Supplier":
@@ -66,6 +81,8 @@ elif role == "Receiver":
     receiver.render(conn, chosen, now)
 elif role == "Driver":
     driver.render(conn, chosen, now)
+elif role == "Admin":
+    admin.render(conn, now, account["username"] if AUTH else None)
 else:
     coordinator.render(conn, now)
 conn.close()

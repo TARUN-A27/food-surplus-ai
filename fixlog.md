@@ -26,6 +26,29 @@ rediscovers them.
 - **Verify:** `tests/test_voice_reader.py`: a copy differing only in punctuation, a skipped
   sentence, two equal amounts, and the same dish cooked or kept differently.
 
+### 2026-12-01: a running Streamlit server kept an old copy of an edited module (Claude)
+- **Symptom:** after editing `ui/admin.py`, the app on Supabase still behaved like the old code:
+  the chosen tab was forgotten after a change, and a debug line I added never showed. Earlier a
+  new `SCHEMA_VERSION` in `store/db.py` made a running app call a rebuilt database "from an
+  older version".
+- **Root cause:** the server imports the modules a page uses once, and here its file watcher did
+  not reload them (the project is under OneDrive, on Windows). Not our code. It cost an hour of
+  chasing a layout cause that did not exist.
+- **Fix:** none in the code. Restart the server after editing a module under `store/`, `ui/`,
+  `route/` or `match/`, and prove the new code is live (a temporary caption) before judging
+  what the browser shows.
+- **Verify:** add `st.caption("DEBUG")` to the module and reload the page. If it does not
+  appear, the server is stale.
+
+### 2026-12-01: a refused action rolled back the test's own setup (Claude)
+- **Symptom:** a test inserted a batch and a match, called `manage.remove_batch` and expected a
+  refusal, then found the batch gone.
+- **Root cause:** the test's inserts were pending in sqlite3's implicit transaction. The refusal
+  was raised inside `with conn:`, which rolls back everything pending, not only its own
+  statements. The app is not affected: a screen has committed before its next action.
+- **Fix:** the test helpers commit after they insert, as the older ones do.
+- **Verify:** `uv run pytest tests/test_manage.py -k received_food`.
+
 ### 2026-12-01: a query SQLite accepts, Postgres refuses (Claude)
 - **Symptom:** on Supabase, confirming a delivery raised `GroupingError: column "b.quantity_kg"
   must appear in the GROUP BY clause or be used in an aggregate function`. SQLite ran it.
