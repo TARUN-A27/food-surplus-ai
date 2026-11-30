@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -348,6 +348,10 @@ photo = [
     { name = "torch" },
     { name = "transformers" },
 ]
+voice = [
+    { name = "torch" },
+    { name = "transformers" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -361,9 +365,11 @@ requires-dist = [
     { name = "pulp" },
     { name = "streamlit" },
     { name = "torch", marker = "extra == 'photo'" },
+    { name = "torch", marker = "extra == 'voice'" },
     { name = "transformers", marker = "extra == 'photo'" },
+    { name = "transformers", marker = "extra == 'voice'" },
 ]
-provides-extras = ["photo", "cloud"]
+provides-extras = ["photo", "voice", "cloud"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest" }]

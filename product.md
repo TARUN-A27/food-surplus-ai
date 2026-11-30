@@ -23,8 +23,9 @@ The people and animals who eat the food are served by the receiver and have no s
 
 ## Core flow
 
-1. The supplier posts a batch by form, sentence or photo, picks people, animals or compost,
-   and confirms it. Animal food needs a feed check.
+1. The supplier picks people, animals or compost, then posts a batch by form, sentence or
+   photo, or says several foods at once in English, Tamil or Hindi, checks each and confirms.
+   Animal food needs a feed check.
 2. The app works out the expiry deadline from a shelf-life table.
 3. The coordinator runs matching.
 4. Receivers accept or reject. Rejected and unanswered food is matched again.
@@ -41,8 +42,8 @@ Three interfaces and seven screens: [design.md](design.md).
 - **Deadline first:** food is offered only where it can arrive in time.
 - **Nothing is all or nothing:** food people cannot eat can still feed animals or become
   compost.
-- **AI at the weakest step:** a sentence or a photo fills the form. AI suggests; a person
-  confirms.
+- **AI at the weakest step:** speech, a sentence or a photo fills the form. AI suggests; a
+  person confirms.
 - **Honest impact:** only food a receiver confirms counts as saved.
 
 ## Non-goals (first build)

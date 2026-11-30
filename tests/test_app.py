@@ -986,7 +986,7 @@ def test_each_account_lands_on_its_own_screen_with_no_role_menu(role, logins):
     app = sign_in(launch(), name)
 
     # The account fixes the role and who it acts for: no role menu, no picker.
-    assert not app.segmented_control
+    assert "role" not in {menu.key for menu in app.segmented_control}  # voice has its own
     assert not {"donor", "receiver", "vehicle"} & {box.key for box in app.selectbox}
     assert f"{name} · {shown}" in [t.value for t in app.text]
     if role == "driver":

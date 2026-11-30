@@ -1,11 +1,12 @@
 import os
 from datetime import datetime
+from pathlib import Path
 
 import streamlit as st
 
 from intake.units import IST
 from match.runs import refresh
-from store import queries
+from store import cloud, queries
 from store.db import DATA_DIR, open_database
 from ui import admin, coordinator, driver, login, receiver, style, supplier
 
@@ -15,6 +16,10 @@ DATABASE = os.environ.get("FOOD_DB") or DATA_DIR / "app.db"
 # The hosted app sets FOOD_AUTH=on: everyone signs in, and the account fixes the role and who
 # it acts for. Left off, the app is the open, localhost-only demo with a role menu.
 AUTH = os.environ.get("FOOD_AUTH", "off") == "on"
+# What suppliers say is logged on this computer: beside a database file, else in data/.
+VOICE_LOG = (
+    DATA_DIR / "app.db" if cloud.is_url(DATABASE) else Path(DATABASE)
+).with_name("voice_log.jsonl")
 ROLES = ("Supplier", "Receiver", "Driver", "Coordinator", "Admin")
 
 
@@ -71,7 +76,7 @@ if not AUTH:  # with logins, who the account acts for is fixed
 who.caption("Sample data (synthetic)", width="content")
 
 if role == "Supplier":
-    supplier.render(conn, chosen, now)
+    supplier.render(conn, chosen, now, VOICE_LOG)
 elif role == "Receiver":
     receiver.render(conn, chosen, now)
 elif role == "Driver":

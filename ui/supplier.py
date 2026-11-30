@@ -6,7 +6,6 @@ from datetime import datetime, timedelta
 import streamlit as st
 
 from intake import shelf_life
-from intake.feed_check import required_ticks
 from intake.photo_classifier import CONFIDENCE, suggest
 from intake.photo_head import photo_scorer
 from intake.text_parser import MAX_CHARS, read_message
@@ -14,18 +13,24 @@ from intake.units import IST, kg_to_meals, meals_to_kg
 from match.runs import move_down
 from store import actions, queries
 from store.db import database_file
-from ui import live, style
+from ui import live, style, voice
 from ui.common import (
     CATEGORY_LABELS,
     DIET_LABELS,
     ICONS,
+    STORAGE_LABELS,
     TIER_LABELS,
     TIER_OF_RECEIVER,
+    UNITS,
+    amount_for,
     card,
+    categories_for,
     clock,
     deadline_chip,
     kilograms,
+    min_kg,
     quantity,
+    safety_ticks,
     sentence,
     status_chip,
     time_left_chip,
@@ -42,8 +47,6 @@ TIER_HELP = [
 score_photo = photo_scorer()
 STEPS = ("Who it's for", "The food", "Check and confirm")
 STEP_TITLES = ("Who is it for?", "What food do you have?", "Check and confirm")
-UNITS = ("meals", "kg")
-STORAGE_LABELS = {"room": "Room temperature", "chilled": "Chilled"}
 SHOWN_BATCHES = 20
 
 
@@ -58,22 +61,15 @@ FIELDS = ["diet", "unit"] + [f"category_{tier}" for tier in shelf_life.TIERS] + 
 ]
 
 
-def render(conn, donor_id: int, now: datetime) -> None:
+def render(conn, donor_id: int, now: datetime, voice_log) -> None:
     post, donations = st.tabs(TABS)
     with post:
-        _post(conn, donor_id, now)
+        if voice.waiting(donor_id):  # a recording to check replaces the three steps
+            voice.review(conn, donor_id, now, voice_log)
+        else:
+            _post(conn, donor_id, now, voice_log)
     with donations:
         _donations(conn, donor_id, now)
-
-
-def _ticks(tier, key):
-    if tier == "animals":
-        st.markdown("**Feed check.** If any of these is not true, choose Compost.")
-    return [
-        item
-        for index, item in enumerate(required_ticks(tier))
-        if st.checkbox(item, key=f"{key}_{index}")
-    ]
 
 
 def _model_installed():
@@ -147,35 +143,15 @@ def _check_size(suggestion, amount, in_meals):
     )
 
 
-def _categories(tier):
-    return [c for c in shelf_life.CATEGORIES if c != "scraps" or tier == "compost"]
-
-
-def _amount_for(tier, unit, amount):
-    """The message's amount in this field's unit, or None if no batch can hold it."""
-    number, said = amount
-    if unit == "meals":
-        value = round(number if said == "meals" else kg_to_meals(number))
-        low, high = 1, kg_to_meals(actions.MAX_BATCH_KG)
-    else:
-        value = round(float(meals_to_kg(number) if said == "meals" else number), 1)
-        low, high = _min_kg(tier), actions.MAX_BATCH_KG
-    return value if low <= value <= high else None
-
-
-def _min_kg(tier):
-    return meals_to_kg(1) if tier == "people" else 1.0  # food for people can be one meal
-
-
 def _fill(message):
     """Put the sure details into every tier's fields, and remember them to label them."""
     reading = read_message(message)
     filled = {"diet": reading.diet.value}
     for tier in shelf_life.TIERS:
         category, amount = reading.category.value, reading.quantity.value
-        filled[f"category_{tier}"] = category if category in _categories(tier) else None
+        filled[f"category_{tier}"] = category if category in categories_for(tier) else None
         for unit in _units(tier):  # both units, so switching unit keeps the suggestion
-            filled[f"quantity_{tier}_{unit}"] = _amount_for(tier, unit, amount) if amount else None
+            filled[f"quantity_{tier}_{unit}"] = amount_for(tier, unit, amount) if amount else None
     st.session_state.update(filled)
     st.session_state["filled"] = filled
     st.session_state["reading"] = reading
@@ -186,7 +162,7 @@ def _apply_photo(suggestion):
     filled = st.session_state.setdefault("filled", {})
     wanted = {"diet": suggestion.diet_detail.value}
     for tier in shelf_life.TIERS:
-        if suggestion.category in _categories(tier):
+        if suggestion.category in categories_for(tier):
             wanted[f"category_{tier}"] = suggestion.category_detail.value
     for key, value in wanted.items():
         if value and st.session_state.get(key) is None:
@@ -260,7 +236,7 @@ def _food(tier, suggestion, now):
     """Step 2: what the food is. Returns the details as the person left them."""
     reading = st.session_state.get("reading")
     # Widget keys carry the tier, so a choice never survives into a tier that forbids it.
-    categories = _categories(tier)
+    categories = categories_for(tier)
     key = f"category_{tier}"
     if suggestion and suggestion.category == "scraps" and tier != "compost":
         st.info("The photo looks like plate scraps. Choose Compost to use that category.")
@@ -296,7 +272,7 @@ def _food(tier, suggestion, now):
         quantity_key = f"quantity_{tier}_{unit}"
         amount = st.number_input(
             "Quantity (meals)" if in_meals else "Quantity (kg)",
-            min_value=1 if in_meals else _min_kg(tier),
+            min_value=1 if in_meals else min_kg(tier),
             max_value=kg_to_meals(limit) if in_meals else float(limit),
             value=None, step=1 if in_meals else 1.0, key=quantity_key,
         )
@@ -341,11 +317,13 @@ def _summary(tier, category, diet, amount, in_meals, deadline, now):
             st.markdown(f"**{value}**", width="content")
 
 
-def _post(conn, donor_id, now):
+def _post(conn, donor_id, now, voice_log):
     if "tier" not in st.session_state:  # first visit, or the fields were dropped: start again
         st.session_state["step"] = 1
     step = st.session_state["step"]
     st.title(STEP_TITLES[step - 1])
+    if posted := st.session_state.pop("posted", None):
+        st.success(posted)
     style.show_only_step(step)
     main, side = st.columns([2, 1], gap="medium")
     with main:
@@ -356,6 +334,7 @@ def _post(conn, donor_id, now):
                 captions=TIER_HELP, key="tier", horizontal=True,
             )
             st.button("Continue", type="primary", key="to_food", on_click=_go, args=(2,))
+            voice.recorder(donor_id, now, voice_log)
         with st.container(border=True, key="step_2"):
             typed, shown = st.columns(2, gap="medium")
             with typed:
@@ -374,7 +353,7 @@ def _post(conn, donor_id, now):
         with st.container(border=True, key="step_3"):
             if deadline:  # on a phone the summary falls below the Confirm button
                 st.html(style.deliver_by(clock(deadline, now), phone_only=True))
-            ticked = _ticks(tier, f"tick_{tier}")
+            ticked = safety_ticks(tier, f"tick_{tier}")
             with st.container(horizontal=True, horizontal_alignment="distribute"):
                 st.button("Back", key="back_to_food", on_click=_go, args=(2,))
                 confirmed = st.button("Confirm batch", type="primary", key="confirm_batch")
@@ -451,7 +430,7 @@ def _move(conn, batch, now):
     with st.expander("Missed its deadline: move it down"):
         lower = shelf_life.TIERS[shelf_life.TIERS.index(batch["tier"]) + 1 :]
         for tier in lower:
-            ticked = _ticks(tier, f"move_{batch['id']}_{tier}")
+            ticked = safety_ticks(tier, f"move_{batch['id']}_{tier}")
             label = f"Move to {TIER_LABELS[tier].lower()}"
             if st.button(label, key=f"move_{batch['id']}_{tier}"):
                 try:

@@ -5,6 +5,7 @@
 .env.*
 demo-logins.txt
 data/*.db
+**/voice_log.jsonl
 data/photos*/
 __pycache__
 *.pyc

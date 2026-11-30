@@ -91,6 +91,7 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | FR-34 | An admin adds, changes and removes donors, receivers and vehicles, with every rule of the database still applied. An admin also sees what the database holds, exports each data table as a CSV file, removes a batch with its offers, and drops an offer or delivery that has not happened *(proposed)* | Should |
 | FR-35 | An admin makes accounts, gives an account a new password (shown once), unlocks it and removes it, but never removes their own account or the last admin *(proposed)* | Should |
 | FR-36 | A change that would break a delivery is refused: a receiver's type and a vehicle's use are fixed once made, a vehicle's capacity and insulation are fixed while a delivery is planned for it, a row with history cannot be removed, and a batch with received food stays, because the waste-avoided total counts it *(proposed)* | Should |
+| FR-37 | A supplier can say several foods in one recording, in a chosen language: English, Tamil or Hindi. The recorder stops by itself after a pause. Any variety of a dish is filed under its common category. Veg or non-veg is read from the meal: veg is filled only when the supplier says it or the dish is never made with meat. A cooked time said fills the time. The supplier chooses the tier. The words are turned into text on this computer, each food becomes a line the supplier checks, and the checked lines are posted together or not at all. The text heard and what was posted are logged on this computer ([voice intake design](docs/superpowers/specs/2026-11-30-voice-intake-design.md)) | Must |
 
 ## 5. Data
 
@@ -117,7 +118,7 @@ only to compost.
 | NFR-2 | Free tools only: Python, PuLP, OR-Tools, Streamlit, SQLite |
 | NFR-3 | Routes solve in under 10 s on the sample data |
 | NFR-4 | Tests run offline |
-| NFR-5 | Photos are of food only and stay on the local machine |
+| NFR-5 | Photos are of food only and stay on the local machine. Voice recordings are not saved and never leave it |
 | NFR-6 | API keys come from environment variables and are never committed |
 | NFR-7 | Synthetic data and AI suggestions are labelled as such on screen |
 | NFR-8 | A driver's position is stored only as the latest one, in the app's database (this computer, or Supabase when `FOOD_DB` names it), and is shown only through an accepted match; a position older than 5 minutes is not shown |

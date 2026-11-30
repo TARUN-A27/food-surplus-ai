@@ -23,8 +23,13 @@ NEEDS_PROBLEMS = {
 }
 
 
-def post_batch(
-    conn: sqlite3.Connection,
+_INSERT_BATCH = (
+    "INSERT INTO batches (donor_id, tier, category, diet, quantity_kg, cooked_at,"
+    " storage, feed_check, deadline) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id"
+)
+
+
+def _batch_row(
     *,
     donor_id: int,
     tier: str,
@@ -35,8 +40,8 @@ def post_batch(
     storage: str,
     ticked: Iterable[str],
     now: datetime,
-) -> int:
-    """Save a batch the donor has confirmed, and return its id."""
+) -> tuple:
+    """The row for one confirmed batch, or a ValueError saying why it cannot be posted."""
     now = now.astimezone(IST)
     if quantity_kg <= 0:
         raise ValueError("quantity must be more than zero")
@@ -53,14 +58,31 @@ def post_batch(
         raise ValueError("tick first: " + ", ".join(missing))
     if deadline <= now:
         raise ValueError(f"too old for {tier}")
+    return (
+        donor_id, tier, category, diet, quantity_kg, cooked_at.isoformat(), storage,
+        int(tier == "animals"), deadline.isoformat(),
+    )
+
+
+def post_batch(conn: sqlite3.Connection, **batch) -> int:
+    """Save a batch the donor has confirmed, and return its id. Arguments as _batch_row."""
+    row = _batch_row(**batch)
     with conn:
-        [batch_id] = conn.execute(
-            "INSERT INTO batches (donor_id, tier, category, diet, quantity_kg, cooked_at,"
-            " storage, feed_check, deadline) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-            (donor_id, tier, category, diet, quantity_kg, cooked_at.isoformat(), storage,
-             int(tier == "animals"), deadline.isoformat()),
-        ).fetchone()
-    return batch_id
+        return conn.execute(_INSERT_BATCH, row).fetchone()[0]
+
+
+def post_batches(conn: sqlite3.Connection, batches: list[dict], now: datetime) -> list[int]:
+    """Save several confirmed batches together, or none. Each may carry a "label" that a
+    refusal names."""
+    rows = []
+    for number, batch in enumerate(batches, 1):
+        details = {key: value for key, value in batch.items() if key != "label"}
+        try:
+            rows.append(_batch_row(**details, now=now))
+        except ValueError as error:
+            raise ValueError(f"{batch.get('label', f'Food {number}')}: {error}") from None
+    with conn:
+        return [conn.execute(_INSERT_BATCH, row).fetchone()[0] for row in rows]
 
 
 def answer_offer(conn: sqlite3.Connection, match_id: int, accept: bool, now: datetime) -> None:

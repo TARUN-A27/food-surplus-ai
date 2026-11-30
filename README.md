@@ -9,7 +9,8 @@ routes and a waste-avoided counter.
 Design approved. On sample data the app covers the whole flow: post surplus, run matching,
 accept, plan pickup routes, confirm received, and count the waste avoided. A typed message
 can fill the post form, read by a model on the computer or by word rules. A photo can suggest
-the category and veg or non-veg, with the optional photo packages. The screens are black,
+the category and veg or non-veg, with the optional photo packages. With the voice packages, a
+supplier can say several foods at once in English, Tamil or Hindi and post them after checking. The screens are black,
 white and grey ([design.md](design.md)).
 
 - Run it: commands in [skill.md](skill.md)

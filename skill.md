@@ -13,6 +13,7 @@ uv run pytest                            # tests
 uv run streamlit run app.py              # app
 uv run python -m intake.score_messages   # score text intake on the sample messages
 uv sync --extra photo                    # photo suggestions: PyTorch, then a model on first use
+uv sync --extra voice                    # voice intake: the same packages, a 1.6 GB model on first use
 uv run --extra photo python -m intake.measure_photos   # score data/photos/labels.csv
 uv run --extra photo python -m intake.measure_photos --split test   # one half: tune on tune, report test
 uv run python -m intake.review_labels    # data/photos/review.html: check the labels by eye, save fixes
@@ -20,8 +21,12 @@ uv run --extra photo python -m intake.train_photos data/photos_train/labels.csv 
 uv run --extra photo python -m intake.measure_photos data/photos_fresh/labels.csv --head intake/photo_head.json   # score it on photos it never saw
 ```
 
-Plain `uv sync` removes the photo packages again. The first photo downloads the model, so add
-one while online before showing the app without internet.
+Plain `uv sync` removes the photo and voice packages again. The first photo and the first
+recording download their models, so try one of each while online before showing the app
+without internet.
+
+Voice intake keeps a text log of what was heard and posted in `voice_log.jsonl` beside the
+database (`data/`), ignored by git. Recordings are not saved.
 
 Driver GPS on a phone: a browser gives a page its location only over HTTPS (or on this
 computer), and the app listens on this computer only. For a demo on a network you trust, make

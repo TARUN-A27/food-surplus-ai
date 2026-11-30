@@ -7,6 +7,7 @@ Last updated: 2026-12-01.
 
 ## Current focus
 
+Voice intake (Phase 11) is built on branch `feat/voice-intake` and waits for the user's test.
 The screens are redrawn in the monochrome Ledger look and the app is named sur⁺ (branch
 `feat/ledger-redesign`, see Redesign below). Phases 0 to 6 are built: a batch goes from a supplier's post (typed by hand, or filled from a
 message or a photo) through matching, acceptance and pickup routes to a receiver's receipt,
@@ -30,6 +31,7 @@ unverified placeholders (open question 1).
 | 8 | The database in Supabase (schema `sur`), SQLite still the default | built, tested and run on Supabase; password to rotate, Receiver screen not yet looked at there |
 | 9 | Hosting: a sign-in page with demo logins, and a Docker image | built; the image ran here and was signed in to; not live until someone makes the host account |
 | 10 | The Admin panel: manage the data and the accounts | built and tested; used in a browser on Supabase; not tried on a real phone |
+| 11 | AI-3: voice intake | built, the user's test open |
 
 After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 and 3.
 
@@ -487,6 +489,46 @@ Known gaps from the redesign checks, none of which breaks a rule:
 - A long name is cut short in the top bar's picker and in table cells (whole when opened).
 - Dropdown list rows are 40 px high, under the 44 px touch size.
 
+## Phase 11: AI-3 voice intake
+
+Asked for on 2026-11-30: say the food instead of typing it, several at once, in English, Tamil
+or Hindi. [Design](docs/superpowers/specs/2026-11-30-voice-intake-design.md) and
+[plan](docs/superpowers/plans/2026-11-30-voice-intake.md).
+
+- [x] Whisper large-v3-turbo on this computer (processor), in the language the supplier chooses
+- [x] Qwen splits the words into foods; the app reads each food's details with the word rules,
+  after turning Hindi, Tamil and number words into theirs
+- [x] "Or say it all" on step 1, the check list, posting all or none, and the voice log
+- [ ] The user records several foods in each language in the app; results written here
+- [x] Everyday Tamil spellings, litres as kg, any dish variety under its common category (after
+  the user's second round of tests)
+- [x] Third round (2026-12-01, the user's requests): a language choice instead of detection, a
+  recorder that stops by itself, veg or non-veg from the meal, a spoken time filled, foods the
+  model kept together split
+- [ ] Tamil heard with spelling mistakes in the first test: watch how often words are lost.
+  A Tamil-trained Whisper (vasista22/whisper-tamil-medium, free, about 3 GB) is the next
+  thing to try
+
+First test with the user's voice (2026-11-30, three recordings, before the app had the mic):
+both English ones were heard word for word and the Tamil one was understandable. The language
+was right all three times. The app's pipeline then listed all three foods of the first
+recording correctly, the one food of each other, and the amounts and times. Hearing took 8 to
+10 s a recording after the first (31 s, loading the model); reading 2 to 10 s.
+
+Second round in the app (2026-11-30): two Tamil recordings were taken for English (scores 1.4
+to 2 apart) and written as nonsense. A third was heard as Tamil with many misspellings and
+"5 litres" garbled. A four-food English one was heard well but "biriyan" got no category and
+litres no amount; both fixed, and it now reads as four foods with categories and amounts.
+
+Third round: replaying the last four recordings through the new rules, both English ones gave
+every food its category and amount, the Hindi one split into rice and biryani, and the Tamil one
+split into rice and sambar with both amounts left empty ("six litres" was misheard). The
+recorder was tried with a made-up signal, not a voice: it stopped 2.6 s after the sound ended.
+
+A later recording (2026-12-01) lost 10 kg of biryani: Qwen wrote "biry-ani" and the exact-copy
+check dropped the food. Fixed; replayed, it gives 10 kg of biryani and 10 kg of gravy. Still not
+read: "before 2 hours" as a cooked time ("2 hours ago" is), and amounts whose unit was misheard.
+
 ## Stretch
 
 - Batch passport: QR code, handoff timestamps, arrival photo check
@@ -520,6 +562,8 @@ Known gaps from the redesign checks, none of which breaks a rule:
 | 2026-12-01 | sur⁺ goes live on a Docker host (Render or Railway), not Vercel, which cannot run a Streamlit server. The hosted app (`FOOD_AUTH=on`) signs people in with 2 demo accounts per role; the local demo stays open and offline. |
 | 2026-12-01 | The database can live in Supabase: schema `sur` in the `lore_mvp` project (a new project was refused by the free plan), reached by a login that owns only that schema. SQLite stays the default so the app runs offline and the tests need no server. |
 | 2026-12-01 | Vehicle tracking uses the driver's phone GPS, not a simulation. The app keeps only the latest position, deletes it when sharing stops, and stays on localhost unless someone opens it on purpose. |
+| 2026-11-30 | Voice: Whisper large-v3-turbo on this computer, several foods per recording, one Post for the checked list, recordings not saved, their text logged. |
+| 2026-12-01 | Voice: the supplier chooses the language (detection dropped); the recorder stops after a pause; veg filled only for a clearly vegetarian meal and a spoken time filled, for spoken food only. |
 
 ## Open questions
 
