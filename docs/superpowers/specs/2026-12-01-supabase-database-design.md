@@ -1,6 +1,7 @@
 # Phase 8: the Supabase database (design)
 
-**Status: written and tested without a server; not yet run on the hosted database, 2026-12-01.**
+**Status: built and run on the hosted database with a faked phone, 2026-12-01. The password
+still has to be rotated, and the Receiver screen was not looked at there.**
 Requirements: NFR-9 in [requirement.md](../../../requirement.md).
 
 ## Intent
@@ -35,11 +36,14 @@ holds the data instead, in its own schema, and the app reaches it from anywhere.
 
 - The login `sur_app` has no password in any file in the repository. The address, with the
   password, lives in `.env`, which git ignores. A template is in `.env.example`.
-- `sur_app` can use only the schemas `sur` and `sur_test`. It owns nothing in `public` or any
-  schema of the Lore app, and the connection's search path holds only its own schema, so a
-  query cannot reach Lore's tables even by mistake.
-- Nobody else, including the API roles `anon` and `authenticated`, may use the schemas, and
-  Supabase's API does not expose them.
+- `sur_app` is an ordinary role. It cannot create roles, bypass row-level security or read or
+  write any table of the Lore app (checked on 2026-12-01), and its search path holds only its
+  own schema, so a query cannot reach another one by mistake.
+- It can reach what every login on a Supabase project can: the two pg_net queue tables in the
+  `net` schema (empty then), which Supabase grants to everyone. Closing that is a change to the
+  Lore app's setup, so it was left alone.
+- Nobody else, including the API roles `anon` and `authenticated`, may use the schemas `sur`
+  and `sur_test`, and Supabase's API does not expose them.
 - The connection is encrypted (`sslmode=require`).
 
 ## Limits

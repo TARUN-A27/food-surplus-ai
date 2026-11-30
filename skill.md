@@ -45,8 +45,10 @@ Supabase (optional): keep the database in Supabase instead of on this computer. 
 uv sync --extra cloud
 uv run --extra cloud --env-file .env python -m store.db          # load the sample data into the sur schema (replaces it)
 uv run --extra cloud --env-file .env streamlit run app.py
-$env:FOOD_TEST_PG = "<the same address>"; uv run --extra cloud pytest tests/test_cloud.py   # live checks, schema sur_test
+uv run --extra cloud --env-file .env pytest tests/test_cloud.py   # live checks in the schema sur_test, about 3 minutes
 ```
+
+Run only `tests/test_cloud.py` with `--env-file`: it sets `FOOD_DB`, which the other tests must not see.
 
 Without `FOOD_DB` everything stays in SQLite on this computer, and the other tests never
 touch Supabase. The address, password included, belongs only in `.env`.

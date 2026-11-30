@@ -97,7 +97,7 @@ def confirm_received(
         [left] = conn.execute(
             "SELECT b.quantity_kg - COALESCE(SUM(m.quantity_kg), 0) FROM batches b"
             " LEFT JOIN matches m ON m.batch_id = b.id AND m.status = 'received'"
-            " WHERE b.id = ?",
+            " WHERE b.id = ? GROUP BY b.id",  # Postgres wants the group; SQLite does not mind
             (match["batch_id"],),
         ).fetchone()
         if left < MIN_OFFER_KG:  # what remains will never be offered

@@ -27,6 +27,7 @@ unverified placeholders (open question 1).
 | 5 | AI-2: text intake | built, hand scoring open |
 | 6 | AI-1: photo recognition | done: a classifier trained on 562 public photos scores 95% category and 91% diet on 74 never-seen ones; label check open, size unmeasured |
 | 7 | Vehicle tracking: a driver's phone shares its GPS position | built and checked with a faked phone; real phone open |
+| 8 | The database in Supabase (schema `sur`), SQLite still the default | built, tested and run on Supabase; password to rotate, Receiver screen not yet looked at there |
 
 After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 and 3.
 
@@ -387,6 +388,33 @@ Known gaps, none of which breaks a rule:
 - The map's tiles come from the map provider, which learns roughly which area is viewed.
 - The coordinator's Routes tab does not show vehicle positions.
 
+## Phase 8: the database in Supabase
+
+Asked for on 2026-12-01: connect the app to Supabase and hold everything together, in a schema
+of its own. [Design](docs/superpowers/specs/2026-12-01-supabase-database-design.md). NFR-9.
+
+- [x] Schema `sur` (and `sur_test` for the tests) and a login, `sur_app`, in the `lore_mvp`
+  project. The free plan allows 2 active projects, so a new one was refused
+- [x] `store/cloud.py`: Postgres answers the calls the app makes on SQLite. `FOOD_DB` may be a
+  `postgresql://` address; SQLite stays the default. 335 tests pass, none needing a server
+- [x] The tables written for Postgres, checked on Supabase in a transaction that was rolled back
+- [x] The `sur_app` password is set and the address is in `.env` (`.env.example`)
+- [x] Sample data loaded into `sur`; the 7 live tests in `tests/test_cloud.py` pass on `sur_test`
+  (they found one query Postgres refused, see `fixlog.md`)
+- [x] The app ran on Supabase: the Driver screen shared a faked phone's position, the supplier
+  saw the arrival time and the van on the map refreshing, and Stop sharing deleted the row
+- [ ] The Receiver screen on Supabase in a browser (it is covered by tests, not looked at)
+- [ ] Rotate the `sur_app` password: this one passed through a chat transcript
+
+Known gaps, none of which breaks a rule:
+
+- The project is shared with the Lore MVP, and `sur_app` can reach what every login there can
+  (the two pg_net queue tables). Upgrading Folio would allow a project of its own.
+- Every screen opens a new connection, so it is slower than on SQLite. A pool would help.
+- Positions and the sample places now leave the computer when `FOOD_DB` is set. They are
+  synthetic.
+- The login has no password in any file; the address lives in `.env`, which git ignores.
+
 ## Redesign: the Ledger look
 
 Asked for on 2026-11-30: easy to use, simple, attractive, one colour. Mock-ups approved the
@@ -438,6 +466,7 @@ Known gaps from the redesign checks, none of which breaks a rule:
 | 2026-11-30 | The app listens on localhost only (`.streamlit/config.toml`): it has no login and now takes photo uploads. A phone demo needs `--server.address 0.0.0.0`. |
 | 2026-11-30 | The app is named sur⁺. The folder, repository and package names stay. |
 | 2026-11-30 | The screens use the Ledger look (black, white and grey), restyled inside Streamlit rather than rebuilt as a web front end. |
+| 2026-12-01 | The database can live in Supabase: schema `sur` in the `lore_mvp` project (a new project was refused by the free plan), reached by a login that owns only that schema. SQLite stays the default so the app runs offline and the tests need no server. |
 | 2026-12-01 | Vehicle tracking uses the driver's phone GPS, not a simulation. The app keeps only the latest position, deletes it when sharing stops, and stays on localhost unless someone opens it on purpose. |
 
 ## Open questions

@@ -116,7 +116,7 @@ only to compost.
 | NFR-6 | API keys come from environment variables and are never committed |
 | NFR-7 | Synthetic data and AI suggestions are labelled as such on screen |
 | NFR-8 | A driver's position is stored only as the latest one, in the app's database (this computer, or Supabase when `FOOD_DB` names it), and is shown only through an accepted match; a position older than 5 minutes is not shown |
-| NFR-9 | The database is SQLite on this computer unless `FOOD_DB` is a `postgresql://` address; the Supabase address, with its password, lives only in `.env`, and the app's login can reach only its own schema |
+| NFR-9 | The database is SQLite on this computer unless `FOOD_DB` is a `postgresql://` address; the Supabase address, with its password, lives only in `.env`, and the app's login has no rights on any other app's tables |
 
 ## 7. Success criteria
 

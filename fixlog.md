@@ -14,6 +14,15 @@ rediscovers them.
 
 ---
 
+### 2026-12-01: a query SQLite accepts, Postgres refuses (Claude)
+- **Symptom:** on Supabase, confirming a delivery raised `GroupingError: column "b.quantity_kg"
+  must appear in the GROUP BY clause or be used in an aggregate function`. SQLite ran it.
+- **Root cause:** `confirm_received` selected `b.quantity_kg - COALESCE(SUM(m.quantity_kg), 0)`
+  with no `GROUP BY`. SQLite lets a bare column sit beside an aggregate; Postgres does not.
+  Only the live test in `tests/test_cloud.py` could show it, since the other tests use SQLite.
+- **Fix:** `GROUP BY b.id` in `store/actions.py`. It is one row either way and valid on both.
+- **Verify:** `uv run --extra cloud --env-file .env pytest tests/test_cloud.py -k planned_route`.
+
 ### 2026-12-01: the van was missing from the map, then the map would not follow it (Claude)
 - **Symptom:** on the supplier's and receiver's screens the map showed a huge dot, or only the
   place and no van, or stayed on the first view while the van drove out of it. The role bar
