@@ -7,11 +7,12 @@ Last updated: 2026-11-30.
 
 ## Current focus
 
-Phases 0 to 5 are built: a batch goes from a supplier's post (typed by hand or filled from a
-message) through matching, acceptance and pickup routes to a receiver's receipt, and the
-waste counter moves. Next: Phase 6, photo recognition, and the team's hand scoring of text
-intake on real messages. The tier hours, the feed check, 0.4 kg per meal and 5 minutes of
-loading are unverified placeholders (open question 1).
+Phases 0 to 6 are built: a batch goes from a supplier's post (typed by hand, or filled from a
+message or a photo) through matching, acceptance and pickup routes to a receiver's receipt,
+and the waste counter moves. Next: the team reviews and merges the open pull requests, scores
+text intake on real messages, and checks the photo labels before measuring the accuracy
+again. The tier hours, the feed check, 0.4 kg per meal and 5 minutes of loading are
+unverified placeholders (open question 1).
 
 ## Phases
 
@@ -23,7 +24,7 @@ loading are unverified placeholders (open question 1).
 | 3 | Routing (OR-Tools) | done |
 | 4 | Three interfaces and waste counter | done |
 | 5 | AI-2: text intake | built, hand scoring open |
-| 6 | AI-1: photo recognition | done: 92% category top-1 on 74 never-seen public photos; diet is weak (80%), size unmeasured |
+| 6 | AI-1: photo recognition | measured: 92% category top-1 on 74 never-seen public photos; label check open, diet weak (80%), size unmeasured |
 
 After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 and 3.
 
@@ -144,9 +145,10 @@ Known gaps from the Phase 5 review:
   (tuned, see below); a photo under 0.5 for "food" fills nothing and says it does not look like
   food. Tested with a stand-in scorer.
 - [x] The CLIP scorer (`intake/clip_scorer.py`): `openai/clip-vit-base-patch32`, in the optional
-  `photo` extra (`uv sync --extra photo`). The first call downloads the model (about 600 MB).
-  It turns a phone photo upright from its rotation tag. Scored on 60 food photos, below. Its
-  test runs only where the model is already downloaded, and takes about 50 s.
+  `photo` extra (`uv sync --extra photo`). The first call downloads the model (about 600 MB);
+  later loads use the saved copy without asking the network. It turns a phone photo upright from
+  its rotation tag. Scored on 134 food photos (60 and 74), below. Its test with the real model runs only
+  where the model is already downloaded.
 - [x] Photo upload on Post surplus (`ui/supplier.py`): fills only empty fields it is sure
   about (0.75 or more, the same line that shows the "Not sure" warning), never veg, so it never
   replaces a typed message or the person's choice. It shows the confidence, and a low one
@@ -157,7 +159,7 @@ Known gaps from the Phase 5 review:
   Phase 3, 5 and 6 (drawn cards, not food): a photo alone filled a sure category and left an
   unsure diet empty with "maybe Veg"; a photo after a typed message left the message's
   category, diet and amount alone. The first photo took up to 2 minutes while the model loaded,
-  the next under 15 s.
+  the next under 15 s (before the loading fix, below).
 - [x] Rough size from the photo (FR-28): small, medium or large, as a kg range (0.4 to 3, 2 to
   30, 20 and up; placeholders). A typed quantity outside it warns under the quantity box: it
   names the range in kg (and meals for people) and asks for a different photo or a check, but
@@ -273,18 +275,44 @@ re-scored with phone rotation tags read, and the numbers did not change (23 of 2
 do not exercise that fix; a unit test does. The photo form was also tried with the real model,
 not a stand-in (see the upload item).
 
+**Real model on a second computer (2026-11-30, drawn pictures only, so nothing here measures
+accuracy on food):**
+
+- `uv sync --extra photo` added 43 packages, about 3 GB. All 249 tests pass, none skipped.
+- Through the post form (upload box stood in), the photo left a category from a message
+  alone, showed the size warning, and answered a broken file with a message. Before the tuning
+  was merged, an upload in the running app filled the empty category and diet and marked both
+  as suggested.
+- The first call took 49 s with the download, and each photo took under 2 s on the processor.
+- Found, and fixed the same day (`fixlog.md`): loading took 77 s with the internet cut off
+  (simulated) or behind an untrusted certificate, each load asked the network, and the first
+  download held the weights twice (1.2 GB). The saved copy is now loaded alone: 3 s with no
+  internet, and no requests. A half-downloaded copy, which could load without an error and
+  read every word wrong, is downloaded again or refused.
+- The first use still needs internet (without it the app gives up after about 26 s), so add
+  one photo while online before a demo. That first download was not re-run after the fix.
+- With the tuned phrases and the 0.75 line, nine of ten drawn pictures were still called
+  non-veg, and seven of them filled non-veg. A drawn flatbread filled bread and left the diet
+  empty. Real food photos have to show whether this lean matters.
+
 Still open, none of it blocking:
-- A team member should check the photo labels with the review page, and a few real donor
-  photos (kept outside OneDrive) would say how far the public-photo numbers carry over.
-- The size ranges are unmeasured. The protocol is in the size item: weigh and photograph
-  portions.
+- A team member has to check the photo labels with the review page: the plan asks for
+  hand-labelled photos, and Claude set these. A few real donor photos (kept outside OneDrive)
+  would also say how far the public-photo numbers carry over.
+- The size ranges (0.4 to 3, 2 to 30, 20 and up kg) are unmeasured. The protocol is in the size
+  item: weigh and photograph portions.
 - The diet guess is weak for non-veg food (above). Decide whether to keep showing a photo's
   "maybe Veg" at all, since veg is what the model says for most dishes.
-- The not-food check misses about half of non-food objects (above). A plain orange square
-  scored 0.71 for category with the first phrases and was not re-checked.
+- The not-food check misses about half of non-food objects (above), and **a flat image gets
+  through it**. A plain orange square scored 0.71 for category and 0.75 for diet with the first
+  phrases, and 0.90 and 0.83 with the tuned ones. Checked again after the merge of the offline
+  loader: it scores 86% food, looks like food, and fills the category and the diet; white and
+  black squares are not refused either (65% and 58% food). A guard for a blank or flat image is
+  not built.
 
-Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured: met, 92% on
-74 never-seen photos, with the limits listed.
+Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured: met on the
+number, 92% on 74 never-seen photos. It is hand-labelled only once a team member has checked
+the labels.
 
 ## Stretch
 
