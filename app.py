@@ -54,7 +54,7 @@ elif role == "Receiver":
 who.caption("Sample data (synthetic)", width="content")
 
 if role == "Supplier":
-    supplier.render(conn, chosen, now)
+    supplier.render(conn, chosen, now, DATABASE.with_name("voice_log.jsonl"))
 elif role == "Receiver":
     receiver.render(conn, chosen, now)
 else:

@@ -14,6 +14,29 @@ rediscovers them.
 
 ---
 
+### 2026-12-01: a spoken food and its amount disappeared (Claude)
+- **Symptom:** two foods of 10 kg said in one recording; the check screen had no 10 kg of
+  biryani, and the "You also said" warning named one 10 kg instead of two.
+- **Root cause:** Qwen returned both foods but copied "biryani" as "biry-ani", and an item
+  whose copy was not letter for letter in the text was dropped. Unplaced amounts were held in a
+  set, so equal amounts counted once.
+- **Fix:** copies are matched on letters and digits and the heard words kept; a skipped
+  sentence with one amount becomes its own item; a dish named twice, once without an amount, is
+  one item; amounts are counted each time (`intake/text_parser.py`).
+- **Verify:** `tests/test_voice_reader.py`: a copy differing only in punctuation, a skipped
+  sentence, two equal amounts, and the same dish cooked or kept differently.
+
+### 2026-11-30: Tamil speech written as English nonsense (Claude)
+- **Symptom:** a Tamil recording came back as "I have a chicken and a chicken and a chicken…",
+  or as a loose English translation with the amounts gone.
+- **Root cause:** Whisper's language scores were nearly tied (English won by 1.4 to 2); forced
+  to English it translates or loops.
+- **Fix:** the close call is flagged, "Listen again in …" hears the same recording in another
+  language, and a supplier's chosen language wins close calls (`intake/speech.py`,
+  `ui/voice.py`). Everyday Tamil spellings and joined words added (`intake/spoken.py`).
+- **Verify:** replaced 2026-12-01: detection was removed and the supplier chooses the
+  language (`tests/test_speech.py`).
+
 ### 2026-11-30: tapping a tier card's text chose nothing (Claude)
 - **Symptom:** on "Who is it for?", only the title line of each card chose it; its description
   and edges did nothing.

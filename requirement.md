@@ -82,6 +82,7 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | FR-25 | An `animals` batch needs a feed check ticked by the donor: no onion, garlic, chocolate or mould, and not heavily oiled or spiced. Food that fails it can only go to compost | Must |
 | FR-26 | A batch past its deadline can be moved down a tier (to `animals` or `compost`) when the donor *(who confirms is proposed)* confirms it. A move needs the new tier's ticks (FR-25, FR-27). The app never moves food by itself | Must |
 | FR-27 | `animals` and `compost` batches need a tick that packaging and cutlery are removed *(proposed)* | Should |
+| FR-29 | A supplier can say several foods in one recording, in a chosen language: English, Tamil or Hindi. The recorder stops by itself after a pause. Any variety of a dish is filed under its common category. Veg or non-veg is read from the meal: veg is filled only when the supplier says it or the dish is never made with meat. A cooked time said fills the time. The supplier chooses the tier. The words are turned into text on this computer, each food becomes a line the supplier checks, and the checked lines are posted together or not at all. The text heard and what was posted are logged on this computer ([voice intake design](docs/superpowers/specs/2026-11-30-voice-intake-design.md)) | Must |
 | FR-28 | A photo also gives a rough size (small, medium or large, as a kg range). A typed quantity outside that range shows a warning that asks the supplier to check it. The supplier can still post, so a person decides *(proposed)* | Should |
 
 ## 5. Data
@@ -107,7 +108,7 @@ only to compost.
 | NFR-2 | Free tools only: Python, PuLP, OR-Tools, Streamlit, SQLite |
 | NFR-3 | Routes solve in under 10 s on the sample data |
 | NFR-4 | Tests run offline |
-| NFR-5 | Photos are of food only and stay on the local machine |
+| NFR-5 | Photos are of food only and stay on the local machine. Voice recordings are not saved and never leave it |
 | NFR-6 | API keys come from environment variables and are never committed |
 | NFR-7 | Synthetic data and AI suggestions are labelled as such on screen |
 

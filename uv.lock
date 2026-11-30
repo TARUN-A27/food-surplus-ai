@@ -345,6 +345,10 @@ photo = [
     { name = "torch" },
     { name = "transformers" },
 ]
+voice = [
+    { name = "torch" },
+    { name = "transformers" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -357,9 +361,11 @@ requires-dist = [
     { name = "pulp" },
     { name = "streamlit" },
     { name = "torch", marker = "extra == 'photo'" },
+    { name = "torch", marker = "extra == 'voice'" },
     { name = "transformers", marker = "extra == 'photo'" },
+    { name = "transformers", marker = "extra == 'voice'" },
 ]
-provides-extras = ["photo"]
+provides-extras = ["photo", "voice"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest" }]
