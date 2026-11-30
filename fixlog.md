@@ -14,6 +14,21 @@ rediscovers them.
 
 ---
 
+### 2026-11-30: matches of expired food blocked receivers and vehicles (Claude)
+- **Symptom:** after a batch expired with an accepted match, new food was not offered to that
+  receiver.
+- **Root cause:** capacity counted every accepted match, even of food that can no longer
+  arrive.
+- **Fix:** only matches of open batches count as pending (`match/runs.py`).
+- **Verify:** `tests/test_runs.py::test_food_that_missed_its_deadline_no_longer_takes_up_room`
+
+### 2026-11-30: importing OR-Tools CP-SAT warns about "Bitwise inversion" (Claude)
+- **Symptom:** the tests print `DeprecationWarning: Bitwise inversion '~' on bool`.
+- **Root cause:** it is raised while `ortools.sat` is imported, which PuLP does. It is not
+  from this project's code.
+- **Fix:** none. It is left visible, so a filter cannot hide the same mistake in our code.
+- **Verify:** `uv run python -W always -c "import pulp"` prints it.
+
 ### 2026-11-30: PuLP 4 ships no CBC solver and changed its API (Claude)
 - **Symptom:** with PuLP 4.3.1, `prob.solve()` raises `PulpError: No solver available`,
   `pulp.LpVariable(..., cat=...)` raises `TypeError`, and `LpProblem` has no `status`.

@@ -94,7 +94,8 @@ SCHEMA = (
         status {_one_of(
             "status", ("offered", "accepted", "rejected", "lapsed", "received", "dropped")
         )} DEFAULT 'offered',
-        received_kg REAL CONSTRAINT valid_received CHECK (received_kg >= 0)
+        received_kg REAL CONSTRAINT valid_received CHECK (received_kg >= 0),
+        offered_at TEXT NOT NULL
     ) STRICT""",
 )
 
@@ -104,6 +105,12 @@ def connect(path: str | Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
+
+
+def create_schema(conn: sqlite3.Connection) -> None:
+    """Drop and recreate every table, empty."""
+    for statement in SCHEMA:
+        conn.execute(statement)
 
 
 def _rows(path, columns):
@@ -151,8 +158,7 @@ def seed(conn: sqlite3.Connection, data_dir: Path, now: datetime) -> None:
     problems = []
     conn.execute("BEGIN")
     try:
-        for statement in SCHEMA:
-            conn.execute(statement)
+        create_schema(conn)
         for table, columns in COLUMNS.items():
             path = data_dir / f"sample_{table}.csv"
             for line, row in _rows(path, columns):
