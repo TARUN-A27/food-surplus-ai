@@ -150,6 +150,46 @@ def test_the_coordinator_sees_status_and_deadline_first(database):
     assert list(offers.columns[:2]) == ["Status", "Deliver by"]
 
 
+def test_the_routes_tab_says_when_nothing_is_accepted(database):
+    assert "Nothing accepted yet." in [info.value for info in start("Coordinator").info]
+
+
+def test_planning_shows_each_stop_and_the_supplier_sees_the_pickup(database):
+    conn = connect(database)
+    with conn:
+        add_match(conn, 8, 8, "accepted")
+    conn.close()
+    app = start("Coordinator")
+    app.button(key="plan_routes").click().run()
+
+    assert [message.value for message in app.success] == ["1 delivery planned."]
+    [stops] = [f.value for f in app.dataframe if "Stop" in f.value.columns]
+    assert list(stops["Stop"]) == ["Pick up", "Drop off"]
+    assert "Sample Van 1" in [text.value for text in app.text]
+    [offers] = [f.value for f in app.dataframe if "Status" in f.value.columns]
+    assert list(offers["Status"]) == ["Accepted"]
+
+    switch(app, "Supplier")
+    [pickup] = [t.value for t in app.text if t.value.startswith("Pickup ")]
+    assert pickup.endswith(", Sample Van 1")
+    assert "Pickup time: not planned yet." not in [c.value for c in app.caption]
+
+
+def test_a_delivery_no_vehicle_can_make_is_listed_as_dropped_everywhere(database):
+    conn = connect(database)
+    with conn:
+        add_match(conn, 600, 600, "accepted")  # the only van takes 500 kg
+    conn.close()
+    app = start("Coordinator")
+    assert "Waiting for a route" in [title.value for title in app.subheader]
+    app.button(key="plan_routes").click().run()
+
+    assert [message.value for message in app.success] == ["0 deliveries planned. 1 dropped."]
+    assert "Dropped" in [title.value for title in app.subheader]
+    [offers] = [f.value for f in app.dataframe if "Status" in f.value.columns]
+    assert list(offers["Status"]) == ["Dropped"]  # the Matches tab is up to date too
+
+
 @pytest.mark.parametrize("role", ["Supplier", "Receiver"])
 def test_an_empty_database_says_how_to_load_data(role, tmp_path, monkeypatch):
     conn = connect(tmp_path / "empty.db")

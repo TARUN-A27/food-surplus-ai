@@ -73,7 +73,8 @@ def vehicle_need(tier: str, category: str) -> str:
     return "food"
 
 
-def _suits(vehicle, need):
+def suits(vehicle, need: str) -> bool:
+    """Whether a vehicle (anything with `use` and `insulated`) may carry this kind of load."""
     if need == "waste":
         return vehicle.use == "waste"
     return vehicle.use == "food" and (need == "food" or vehicle.insulated)
@@ -110,7 +111,7 @@ def _possible(batch, receiver, vehicles, now):
     pickups = [
         travel_minutes(vehicle.lat, vehicle.lon, batch.lat, batch.lon)
         for vehicle in vehicles
-        if _suits(vehicle, need)
+        if suits(vehicle, need)
     ]
     if not pickups:
         return None
@@ -164,7 +165,7 @@ def plan_offers(
         ("waste", {"waste"}),
     ):
         if needs & loads:
-            room = sum(vehicle.kg for vehicle in vehicles if _suits(vehicle, fleet))
+            room = sum(vehicle.kg for vehicle in vehicles if suits(vehicle, fleet))
             room -= sum(committed.get(load, 0) for load in loads)
             problem += total(
                 lambda batch, receiver: vehicle_need(batch.tier, batch.category) in loads

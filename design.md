@@ -91,11 +91,11 @@ textColor = "#14202B"
 | # | Screen | Shows | Main action | Empty or error state | FR |
 |---|---|---|---|---|---|
 | 1 | Supplier: Post surplus | Sentence box, photo upload, tier choice, batch form, feed check for animals, "Deliver by" | Confirm batch | A missing field or tick is named next to it | 2 to 8, 24, 25, 27 |
-| 2 | Supplier: My donations | 20 batches, open ones first, with tier, status, who accepted, pickup time; missed deadlines | none | "No donations yet. Post your first surplus." | 9, 26 |
+| 2 | Supplier: My donations | 20 batches, open ones first, with tier, status, who accepted, pickup time and vehicle; missed deadlines | none | "No donations yet. Post your first surplus." | 9, 26 |
 | 3 | Receiver: My needs | Receiver type, capacity, diet (NGOs), receiving hours | Save needs | "Set your needs to start getting offers." | 10 |
 | 4 | Receiver: Incoming food | Offers with tier, deadline and travel time; accepted food | Accept | "No offers right now." | 11 to 13 |
 | 5 | Coordinator: Matches | Open batches, match results by tier, unmatched food | Run matching | "No open batches." | 14 to 17, 21 |
-| 6 | Coordinator: Routes | Stops per vehicle (food or waste) with arrival against deadline; dropped matches | Plan routes | "Nothing accepted yet." | 18, 19 |
+| 6 | Coordinator: Routes | Each vehicle's stops (time, pick up or drop off, place, food, quantity, deliver by); waiting and dropped matches | Plan routes | "Nothing accepted yet." | 18, 19 |
 | 7 | Coordinator: Impact | Total kg kept out of landfill; people, animals and compost | none | Zero, with "Counts confirmed deliveries only" | 20 |
 
 The route map (FR-22) is not drawn in the mockups.

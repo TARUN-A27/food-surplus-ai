@@ -96,12 +96,15 @@ SCHEMA = (
         )} DEFAULT 'offered',
         received_kg REAL CONSTRAINT valid_received CHECK (received_kg >= 0),
         offered_at TEXT NOT NULL,
-        received_at TEXT
+        received_at TEXT,
+        vehicle_id INTEGER REFERENCES vehicles (id),
+        pickup_at TEXT,
+        deliver_at TEXT
     ) STRICT""",
 )
 
 # Raise this when the tables change, so an older database is not used by mistake.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
