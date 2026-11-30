@@ -1,4 +1,4 @@
-# Product: Food Surplus AI
+# Product: sur⁺
 
 ## One-liner
 

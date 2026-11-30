@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta
 
 import pytest
@@ -53,9 +54,14 @@ def start(role):
 
 
 def switch(app, role):
-    app.sidebar.radio(key="role").set_value(role).run()
+    app.segmented_control(key="role").set_value(role).run()
     assert not app.exception
     return app
+
+
+def drawn_html(app):
+    """Every piece of HTML the screen draws, as one string."""
+    return "\n".join(block.proto.body for block in app.get("html"))
 
 
 @pytest.mark.parametrize("role", list(TABS))
@@ -63,7 +69,19 @@ def test_role_shows_its_tabs_and_sample_label(role, database):
     app = start(role)
 
     assert [tab.label for tab in app.tabs] == TABS[role]
-    assert "Sample data (synthetic)" in [c.value for c in app.sidebar.caption]
+    assert "Sample data (synthetic)" in [c.value for c in app.caption]
+
+
+@pytest.mark.parametrize("role", list(TABS))
+def test_each_screen_has_one_page_title(role, database):
+    assert len(start(role).title) == len(TABS[role])
+
+
+def test_the_app_is_named_sur_plus_and_has_no_sidebar(database):
+    app = start("Supplier")
+
+    assert "sur<sup>+</sup>" in drawn_html(app)
+    assert len(app.sidebar) == 0
 
 
 def choose(app, category="cooked_meal", tier="people"):
@@ -79,6 +97,18 @@ def test_posting_without_the_safety_tick_names_it(database):
 
     assert any("untouched and safe" in error.value for error in app.error)
     assert saved(database, "SELECT COUNT(*) FROM batches")[0] == 0
+
+
+@pytest.mark.parametrize(
+    "unit, typed, shown",
+    [("meals", 25000, "**25,000 meals, 10,000 kg**"), ("kg", 12.0, "**30 meals, 12 kg**")],
+)
+def test_the_summary_gives_food_for_people_in_meals_and_kg(unit, typed, shown, database):
+    app = start("Supplier")
+    app.radio(key="unit").set_value(unit).run()
+    app.number_input(key=f"quantity_people_{unit}").set_value(typed).run()
+
+    assert shown in [block.value for block in app.markdown]
 
 
 def test_a_cooked_time_later_than_now_means_yesterday(database):
@@ -114,14 +144,14 @@ def test_a_long_history_is_cut_to_twenty_without_hiding_a_live_batch(database):
     assert "Pickup time: not planned yet." in captions
 
 
-def add_match(conn, kg, offered_kg, status="offered"):
+def add_match(conn, kg, offered_kg, status="offered", minutes=120):
     """One open batch of bread for people, with one match to the only receiver."""
     now = datetime.now(IST)
     batch_id = conn.execute(
         "INSERT INTO batches (donor_id, tier, category, diet, quantity_kg, cooked_at,"
         " storage, feed_check, deadline)"
         " VALUES (1, 'people', 'bread', 'veg', ?, ?, 'room', 0, ?)",
-        (kg, now.isoformat(), (now + timedelta(hours=2)).isoformat()),
+        (kg, now.isoformat(), (now + timedelta(minutes=minutes)).isoformat()),
     ).lastrowid
     conn.execute(
         "INSERT INTO matches (batch_id, receiver_id, quantity_kg, status, offered_at)"
@@ -144,6 +174,66 @@ def test_a_name_with_markdown_and_links_is_shown_as_typed(role, other_party, dat
     assert not any("example.com" in block.value for block in (*app.markdown, *app.caption))
 
 
+@pytest.mark.parametrize("role, other_party", [("Supplier", "receivers"), ("Receiver", "donors")])
+def test_a_name_holding_html_is_shown_as_typed_and_never_drawn(role, other_party, database):
+    name = "<img src=x onerror=alert(1)>"
+    conn = connect(database)
+    with conn:
+        conn.execute(f"UPDATE {other_party} SET name = ?", (name,))
+        add_match(conn, 8, 8, minutes=20)
+    conn.close()
+    app = start(role)
+
+    assert any(name in block.value for block in app.text)
+    assert "onerror" not in drawn_html(app)
+    assert not any("onerror" in block.value for block in (*app.markdown, *app.caption))
+
+
+@pytest.mark.parametrize("minutes, urgent", [(20, True), (120, False)])
+def test_an_offer_close_to_its_deadline_wears_a_strip(minutes, urgent, database):
+    conn = connect(database)
+    with conn:
+        add_match(conn, 8, 8, minutes=minutes)
+    conn.close()
+    app = start("Receiver")
+
+    assert ('class="strip"' in drawn_html(app)) is urgent
+    assert "1 offer waiting for you" in [title.value for title in app.title]
+
+
+def test_your_needs_today_counts_offered_and_accepted_food(database):
+    conn = connect(database)
+    with conn:
+        add_match(conn, 8, 8)
+    conn.close()
+    app = start("Receiver")
+
+    assert "20 meals offered or on the way" in [c.value for c in app.caption]
+
+
+def test_the_matches_headline_and_counts(database):
+    conn = connect(database)
+    with conn:
+        add_match(conn, 20, 8)  # 12 kg still waiting, 8 kg offered
+    conn.close()
+    app = start("Coordinator")
+
+    assert "1 batch needs an offer" in [title.value for title in app.title]
+    assert [(m.label, m.value) for m in app.metric] == [
+        ("Waiting", "1"),
+        ("Offered", "1"),
+        ("On the way", "0"),
+        ("Expired", "0"),
+    ]
+
+
+def test_with_nothing_confirmed_the_impact_says_zero(database):
+    app = start("Coordinator")
+
+    assert "0 kg kept out of landfill" in [title.value for title in app.title]
+    assert "Nothing confirmed yet." in [c.value for c in app.caption]
+
+
 def test_a_sliver_too_small_to_offer_is_not_listed_as_waiting(database):
     conn = connect(database)
     with conn:
@@ -162,6 +252,34 @@ def test_the_coordinator_sees_status_and_deadline_first(database):
     [offers] = [f.value for f in start("Coordinator").dataframe if "Status" in f.value.columns]
 
     assert list(offers.columns[:2]) == ["Status", "Deliver by"]
+
+
+def test_a_long_name_cannot_push_the_amounts_out_of_a_table(database):
+    conn = connect(database)
+    with conn:
+        add_match(conn, 8, 4)  # leaves food waiting
+        add_match(conn, 8, 8, "accepted")
+        add_match(conn, 600, 600, "accepted")  # too big for the van: dropped
+        add_match(conn, 8, 8, "received")
+        conn.execute(
+            "UPDATE matches SET received_kg = 8, received_at = offered_at WHERE status = 'received'"
+        )
+    conn.close()
+    app = start("Coordinator")
+    app.button(key="plan_routes").click().run()
+
+    capped = []
+    for frame in app.dataframe:
+        settings = json.loads(frame.proto.columns or "{}")
+        for column in frame.value.columns:
+            if column in ("Supplier", "From", "To", "Place"):
+                assert settings.get(column, {}).get("width") == "medium", column
+                capped.append(column)
+    # waiting, offers, one route, dropped and confirmed
+    assert sorted(capped) == ["From"] * 3 + ["Place"] + ["Supplier"] + ["To"] * 3
+    # The confirmed table sits in a narrower column, so the amount comes before the names.
+    [confirmed] = [f.value for f in app.dataframe if "Received" in f.value.columns]
+    assert list(confirmed.columns) == ["Received", "For", "Quantity", "From", "To"]
 
 
 def test_the_routes_tab_says_when_nothing_is_accepted(database):
@@ -235,7 +353,58 @@ def test_one_batch_goes_from_post_to_receipt_and_the_counter_moves(database):
     assert saved(database, "SELECT status FROM batches")[0] == "done"
 
     switch(app, "Coordinator")
-    assert any("8 kg" in block.value for block in app.markdown)
+    assert "8 kg kept out of landfill" in [title.value for title in app.title]
+
+
+def hidden(app):
+    """The posting steps the stylesheet hides."""
+    return [n for n in (1, 2, 3) if f".st-key-step_{n}" in drawn_html(app).split("<style>")[-1]]
+
+
+def at_step_two(app):
+    app.button(key="to_food").click().run()
+    return app
+
+
+def test_posting_starts_at_step_one_and_continue_moves_on(database):
+    app = start("Supplier")
+    assert hidden(app) == [2, 3]
+
+    assert hidden(at_step_two(app)) == [1, 3]
+
+
+def test_continue_names_every_missing_detail_and_stays(database):
+    app = at_step_two(start("Supplier"))
+    app.button(key="to_confirm").click().run()
+
+    assert [error.value for error in app.error] == [
+        "Choose a category",
+        "Choose veg or non-veg",
+        "Enter a quantity.",
+    ]
+    assert hidden(app) == [1, 3]
+
+
+def test_values_survive_moving_between_steps(database):
+    app = at_step_two(start("Supplier"))
+    choose(app)
+    app.number_input(key="quantity_people_meals").set_value(20)
+    app.button(key="to_confirm").click().run()
+    assert hidden(app) == [1, 2]
+    assert "Deliver by" in drawn_html(app)
+
+    app.button(key="back_to_food").click().run()
+    app.button(key="back_to_tier").click().run()
+    assert hidden(app) == [2, 3]
+    assert values(app, "people") == ("cooked_meal", "veg", 20)
+
+
+def test_coming_back_to_the_supplier_starts_at_step_one(database):
+    app = at_step_two(start("Supplier"))
+    switch(app, "Coordinator")
+    switch(app, "Supplier")
+
+    assert hidden(app) == [2, 3]
 
 
 class Upload:

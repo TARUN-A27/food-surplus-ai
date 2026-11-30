@@ -1,4 +1,4 @@
-# Requirements: Food Surplus AI
+# Requirements: sur⁺
 
 What the first build must do. Why and for whom: [product.md](product.md). Screens:
 [design.md](design.md). How it is built: the

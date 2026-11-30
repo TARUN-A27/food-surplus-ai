@@ -13,18 +13,21 @@ from intake.text_parser import MAX_CHARS, read_message
 from intake.units import IST, kg_to_meals, meals_to_kg
 from match.runs import move_down
 from store import actions, queries
+from ui import style
 from ui.common import (
     CATEGORY_LABELS,
     DIET_LABELS,
     ICONS,
     TIER_LABELS,
     TIER_OF_RECEIVER,
+    card,
     clock,
     deadline_chip,
     kilograms,
     quantity,
     sentence,
     status_chip,
+    time_left_chip,
 )
 
 TABS = ["Post surplus", "My donations"]
@@ -36,6 +39,8 @@ TIER_HELP = [
 # The photo model: the classifier trained on public photos if intake/photo_head.json is there,
 # else the zero-shot phrases. A test swaps this for a stand-in.
 score_photo = photo_scorer()
+STEPS = ("Who it's for", "The food", "Check and confirm")
+STEP_TITLES = ("Who is it for?", "What food do you have?", "Check and confirm")
 UNITS = ("meals", "kg")
 STORAGE_LABELS = {"room": "Room temperature", "chilled": "Chilled"}
 SHOWN_BATCHES = 20
@@ -231,93 +236,168 @@ def _label(key, detail, show):
         st.caption(f"Not sure, please choose{guess}.")
 
 
-def _post(conn, donor_id, now):
-    st.header("Post surplus")
-    just_filled = _message_box()
-    reading = st.session_state.get("reading")
-    suggestion, fresh = _photo()
-    if suggestion and (fresh or just_filled):  # the message first; the photo fills its gaps
-        _apply_photo(suggestion)
-    tier = st.radio(
-        "Who is this food for?", shelf_life.TIERS, format_func=TIER_LABELS.get,
-        captions=TIER_HELP, key="tier", horizontal=True,
+def _go(step):
+    st.session_state["step"] = step
+
+
+def _to_confirm():
+    """Move on only when the food is described; otherwise name everything still missing."""
+    state = st.session_state
+    tier = state["tier"]
+    unit = state.get("unit", "meals") if tier == "people" else "kg"
+    wanted = (
+        (f"category_{tier}", "Choose a category"),
+        ("diet", "Choose veg or non-veg"),
+        (f"quantity_{tier}_{unit}", "Enter a quantity."),
     )
+    state["missing"] = [words for key, words in wanted if state.get(key) is None]
+    if not state["missing"]:
+        _go(3)
+
+
+def _food(tier, suggestion, now):
+    """Step 2: what the food is. Returns the details as the person left them."""
+    reading = st.session_state.get("reading")
     # Widget keys carry the tier, so a choice never survives into a tier that forbids it.
     categories = _categories(tier)
     key = f"category_{tier}"
     if suggestion and suggestion.category == "scraps" and tier != "compost":
         st.info("The photo looks like plate scraps. Choose Compost to use that category.")
-    # Nothing is pre-selected: the supplier, their message or their photo says what the food is.
-    category = st.selectbox(
-        "Category", categories, format_func=CATEGORY_LABELS.get, key=key,
-        index=None, placeholder="Choose a category",
-    )
-    if reading and reading.category.value and reading.category.value not in categories:
-        st.caption("Sounds like scraps, which can only go to compost.")
-    else:
-        seen = suggestion and suggestion.category in categories and suggestion.category_detail
-        _label(key, _detail(reading and reading.category, seen), CATEGORY_LABELS.get)
-    diet = st.radio(
-        "Diet", list(DIET_LABELS), format_func=DIET_LABELS.get, key="diet", horizontal=True,
-        index=None,
-    )
-    seen = suggestion and suggestion.diet_detail
-    _label("diet", _detail(reading and reading.diet, seen), DIET_LABELS.get)
-    unit = "kg"
-    if tier == "people":
-        unit = st.radio(
-            "Quantity in", _units(tier), format_func=str.capitalize, key="unit", horizontal=True
+    first, second = st.columns(2, gap="medium")
+    with first:
+        # Nothing is pre-selected: the supplier, their message or their photo says what it is.
+        category = st.selectbox(
+            "Category", categories, format_func=CATEGORY_LABELS.get, key=key,
+            index=None, placeholder="Choose a category",
         )
-    in_meals = unit == "meals"
-    limit = actions.MAX_BATCH_KG
-    quantity_key = f"quantity_{tier}_{unit}"
-    amount = st.number_input(
-        "Quantity (meals)" if in_meals else "Quantity (kg)",
-        min_value=1 if in_meals else _min_kg(tier),
-        max_value=kg_to_meals(limit) if in_meals else float(limit),
-        value=None, step=1 if in_meals else 1.0, key=quantity_key,
-    )
-    if suggestion and amount is not None:
-        _check_size(suggestion, amount, in_meals)
-    if reading:
-        _label(quantity_key, reading.quantity, lambda g: f"{g[0]:g} {g[1]}")
-    earlier = (now - timedelta(minutes=30)).time().replace(second=0, microsecond=0)
-    st.session_state.setdefault("cooked", earlier)
-    cooked = st.time_input("Cooked at", key="cooked", step=60)
-    storage = st.selectbox(
-        "Storage", shelf_life.STORAGE, format_func=STORAGE_LABELS.get, key="storage"
-    )
-
+        if reading and reading.category.value and reading.category.value not in categories:
+            st.caption("Sounds like scraps, which can only go to compost.")
+        else:
+            seen = suggestion and suggestion.category in categories and suggestion.category_detail
+            _label(key, _detail(reading and reading.category, seen), CATEGORY_LABELS.get)
+    with second:
+        diet = st.radio(
+            "Diet", list(DIET_LABELS), format_func=DIET_LABELS.get, key="diet", horizontal=True,
+            index=None,
+        )
+        seen = suggestion and suggestion.diet_detail
+        _label("diet", _detail(reading and reading.diet, seen), DIET_LABELS.get)
+    first, second = st.columns(2, gap="medium")
+    with first:
+        unit = "kg"
+        if tier == "people":
+            unit = st.radio(
+                "Quantity in", _units(tier), format_func=str.capitalize, key="unit",
+                horizontal=True,
+            )
+        in_meals = unit == "meals"
+        limit = actions.MAX_BATCH_KG
+        quantity_key = f"quantity_{tier}_{unit}"
+        amount = st.number_input(
+            "Quantity (meals)" if in_meals else "Quantity (kg)",
+            min_value=1 if in_meals else _min_kg(tier),
+            max_value=kg_to_meals(limit) if in_meals else float(limit),
+            value=None, step=1 if in_meals else 1.0, key=quantity_key,
+        )
+        if suggestion and amount is not None:
+            _check_size(suggestion, amount, in_meals)
+        if reading:
+            _label(quantity_key, reading.quantity, lambda g: f"{g[0]:g} {g[1]}")
+    with second:
+        earlier = (now - timedelta(minutes=30)).time().replace(second=0, microsecond=0)
+        st.session_state.setdefault("cooked", earlier)
+        cooked = st.time_input("Cooked at", key="cooked", step=60)
+        storage = st.selectbox(
+            "Storage", shelf_life.STORAGE, format_func=STORAGE_LABELS.get, key="storage"
+        )
     cooked_at = datetime.combine(now.date(), cooked, IST)
     if cooked_at > now:  # a time later than now was yesterday
         cooked_at -= timedelta(days=1)
-    deadline = category and shelf_life.deadline(tier, category, storage, cooked_at)
+    return category, diet, amount, in_meals, cooked_at, storage
+
+
+def _summary(tier, category, diet, amount, in_meals, deadline, now):
+    """The batch as it stands, with its deadline large."""
+    st.subheader("Your batch so far")
     if deadline:
-        deadline_chip(deadline.isoformat(), now)
+        st.html(style.deliver_by(clock(deadline, now)))
+        time_left_chip(deadline, now)
         st.caption("From the shelf-life table, which is not yet verified.")
     else:
         st.caption("Choose a category to see the deadline.")
+    food = CATEGORY_LABELS.get(category, "Not chosen yet")
+    if diet:
+        food += f", {DIET_LABELS[diet].lower()}"
+    how_much = "Not entered yet"
+    if amount is not None:
+        kg = meals_to_kg(amount) if in_meals else amount
+        how_much = kilograms(kg)
+        if tier == "people":  # food for people is also shown in meals
+            how_much = f"{quantity(kg, tier)}, {how_much}"
+    for label, value in (("For", TIER_LABELS[tier]), ("Food", food), ("Amount", how_much)):
+        with st.container(horizontal=True, horizontal_alignment="distribute"):
+            st.caption(label, width="content")
+            st.markdown(f"**{value}**", width="content")
 
-    ticked = _ticks(tier, f"tick_{tier}")
-    if st.button("Confirm batch", type="primary", key="confirm_batch"):
-        if amount is None:
-            st.error("Enter a quantity.")
-            return
-        try:
-            batch_id = actions.post_batch(
-                conn, donor_id=donor_id, tier=tier, category=category, diet=diet,
-                quantity_kg=meals_to_kg(amount) if in_meals else amount,
-                cooked_at=cooked_at, storage=storage, ticked=ticked, now=now,
+
+def _post(conn, donor_id, now):
+    if "tier" not in st.session_state:  # first visit, or the fields were dropped: start again
+        st.session_state["step"] = 1
+    step = st.session_state["step"]
+    st.title(STEP_TITLES[step - 1])
+    style.show_only_step(step)
+    main, side = st.columns([2, 1], gap="medium")
+    with main:
+        st.html(style.steps(step, STEPS))
+        with st.container(border=True, key="step_1"):
+            tier = st.radio(
+                "Who is this food for?", shelf_life.TIERS, format_func=TIER_LABELS.get,
+                captions=TIER_HELP, key="tier", horizontal=True,
             )
-        except ValueError as error:
-            st.error(sentence(str(error)))
-        else:
-            st.success(f"Batch {batch_id} posted. Deliver by {clock(deadline, now)}.")
-    st.caption("Nothing is matched until you confirm.")
+            st.button("Continue", type="primary", key="to_food", on_click=_go, args=(2,))
+        with st.container(border=True, key="step_2"):
+            typed, shown = st.columns(2, gap="medium")
+            with typed:
+                just_filled = _message_box()
+            with shown:
+                suggestion, fresh = _photo()
+            if suggestion and (fresh or just_filled):  # the message first; the photo fills gaps
+                _apply_photo(suggestion)
+            category, diet, amount, in_meals, cooked_at, storage = _food(tier, suggestion, now)
+            for words in st.session_state.pop("missing", []):
+                st.error(words)
+            with st.container(horizontal=True, horizontal_alignment="distribute"):
+                st.button("Back", key="back_to_tier", on_click=_go, args=(1,))
+                st.button("Continue", type="primary", key="to_confirm", on_click=_to_confirm)
+        deadline = category and shelf_life.deadline(tier, category, storage, cooked_at)
+        with st.container(border=True, key="step_3"):
+            if deadline:  # on a phone the summary falls below the Confirm button
+                st.html(style.deliver_by(clock(deadline, now), phone_only=True))
+            ticked = _ticks(tier, f"tick_{tier}")
+            with st.container(horizontal=True, horizontal_alignment="distribute"):
+                st.button("Back", key="back_to_food", on_click=_go, args=(2,))
+                confirmed = st.button("Confirm batch", type="primary", key="confirm_batch")
+            if confirmed:
+                if amount is None:
+                    st.error("Enter a quantity.")
+                else:
+                    try:
+                        batch_id = actions.post_batch(
+                            conn, donor_id=donor_id, tier=tier, category=category, diet=diet,
+                            quantity_kg=meals_to_kg(amount) if in_meals else amount,
+                            cooked_at=cooked_at, storage=storage, ticked=ticked, now=now,
+                        )
+                    except ValueError as error:
+                        st.error(sentence(str(error)))
+                    else:
+                        st.success(f"Batch {batch_id} posted. Deliver by {clock(deadline, now)}.")
+            st.caption("Nothing is matched until you confirm.")
+    with side, st.container(border=True, key="summary"):
+        _summary(tier, category, diet, amount, in_meals, deadline, now)
 
 
 def _donations(conn, donor_id, now):
-    st.header("My donations")
+    st.title("My donations")
     batches = queries.donor_batches(conn, donor_id)
     if not batches:
         st.info("No donations yet. Post your first surplus.")
@@ -327,30 +407,42 @@ def _donations(conn, donor_id, now):
         matches[match["batch_id"]].append(match)
     if len(batches) > SHOWN_BATCHES:
         st.caption(f"Showing {SHOWN_BATCHES} of {len(batches)} batches, open ones first.")
-    for batch in batches[:SHOWN_BATCHES]:
-        with st.container(border=True):
-            st.markdown(
-                f"**{CATEGORY_LABELS[batch['category']]}** for"
-                f" {TIER_LABELS[batch['tier']].lower()},"
-                f" {quantity(batch['quantity_kg'], batch['tier'])}"
-            )
+    shown = batches[:SHOWN_BATCHES]
+    for start in range(0, len(shown), 2):  # two to a row; the order reads left to right
+        for column, batch in zip(st.columns(2, gap="medium"), shown[start : start + 2]):
+            with column:
+                _batch(conn, batch, matches[batch["id"]], now)
+
+
+def _batch(conn, batch, matches, now):
+    with card(f"batch_{batch['id']}"):
+        st.markdown(
+            f"**{CATEGORY_LABELS[batch['category']]}** for"
+            f" {TIER_LABELS[batch['tier']].lower()},"
+            f" {quantity(batch['quantity_kg'], batch['tier'])}"
+        )
+        with st.container(horizontal=True):
             status_chip(batch["status"])
             if batch["status"] == "open":
                 deadline_chip(batch["deadline"], now)
-                if not any(
-                    m["status"] == "accepted" and m["vehicle_id"] for m in matches[batch["id"]]
-                ):
-                    st.caption("Pickup time: not planned yet.")
-            for match in matches[batch["id"]]:
-                tier = TIER_OF_RECEIVER[match["receiver_type"]]
+        if batch["status"] == "open" and not any(
+            m["status"] == "accepted" and m["vehicle_id"] for m in matches
+        ):
+            st.caption("Pickup time: not planned yet.")
+        for match in matches:
+            tier = TIER_OF_RECEIVER[match["receiver_type"]]
+            with st.container(horizontal=True, vertical_alignment="center"):
                 # st.text: a stored name is never read as Markdown or turned into a link.
-                st.text(f"{match['receiver_name']}: {quantity(match['quantity_kg'], tier)}")
+                st.text(
+                    f"{match['receiver_name']}: {quantity(match['quantity_kg'], tier)}",
+                    width="content",
+                )
                 status_chip(match["status"])
-                if match["status"] == "accepted" and match["pickup_at"]:
-                    pickup = clock(datetime.fromisoformat(match["pickup_at"]), now)
-                    st.text(f"Pickup {pickup}, {match['vehicle_name']}")
-            if batch["status"] == "expired" and batch["tier"] != "compost":
-                _move(conn, batch, now)
+            if match["status"] == "accepted" and match["pickup_at"]:
+                pickup = clock(datetime.fromisoformat(match["pickup_at"]), now)
+                st.text(f"Pickup {pickup}, {match['vehicle_name']}")
+        if batch["status"] == "expired" and batch["tier"] != "compost":
+            _move(conn, batch, now)
 
 
 def _move(conn, batch, now):
