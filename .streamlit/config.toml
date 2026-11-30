@@ -1,3 +1,6 @@
+[server]
+maxUploadSize = 20  # MB. A phone photo is a few MB; the default of 200 is far more than a food photo needs.
+
 [theme]
 base = "light"
 primaryColor = "#1D4ED8"

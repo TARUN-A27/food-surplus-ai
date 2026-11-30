@@ -1,10 +1,13 @@
 from datetime import datetime, timedelta
 
 import pytest
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from intake.units import IST
 from store.db import connect, create_schema
+from test_photo_classifier import favouring
+from ui import supplier
 
 TABS = {
     "Supplier": ["Post surplus", "My donations"],
@@ -181,3 +184,70 @@ def test_one_batch_goes_from_post_to_receipt_and_the_counter_moves(database):
 
     switch(app, "Coordinator")
     assert any("8 kg" in block.value for block in app.markdown)
+
+
+class Upload:
+    """What Streamlit hands back for an uploaded file. AppTest cannot upload one."""
+
+    file_id = "photo-1"
+
+    def getvalue(self):
+        return b"photo"
+
+
+@pytest.fixture
+def photo(monkeypatch):
+    """Make the Supplier screen see an uploaded photo, scored by the function you pass."""
+
+    def upload(scorer):
+        monkeypatch.setattr(supplier, "_model_installed", lambda: True)
+        monkeypatch.setattr(st, "file_uploader", lambda *args, **kwargs: Upload())
+        monkeypatch.setattr(supplier, "clip_scores", scorer)
+
+    return upload
+
+
+def test_a_photo_fills_the_category_and_diet_and_shows_its_confidence(database, photo):
+    photo(favouring("gravy_dairy", "non_veg"))
+    app = start("Supplier")
+
+    assert app.selectbox(key="category_people").value == "gravy_dairy"
+    assert app.radio(key="diet").value == "non_veg"
+    assert app.radio(key="tier").value == "people"  # a photo never picks the tier
+    assert any("Confidence: category 100%, diet 100%" in c.value for c in app.caption)
+    assert not app.warning
+
+
+def test_an_unsure_photo_asks_the_person_to_check(database, photo):
+    photo(lambda image, phrases: [0.0] * len(phrases))
+    app = start("Supplier")
+
+    assert any("Check the category and diet yourself" in w.value for w in app.warning)
+
+
+def test_a_plate_scraps_photo_waits_for_the_compost_tier(database, photo):
+    photo(favouring("scraps", "veg"))
+    app = start("Supplier")
+    assert app.selectbox(key="category_people").value == "cooked_meal"
+    assert any("Choose Compost" in info.value for info in app.info)
+
+    app.radio(key="tier").set_value("compost").run()
+    assert app.selectbox(key="category_compost").value == "scraps"
+
+
+def test_a_file_that_is_not_a_photo_is_named_and_the_form_still_works(database, photo):
+    def refuse(image, phrases):
+        raise ValueError("that file is not a readable photo")
+
+    photo(refuse)
+    app = start("Supplier")
+
+    assert [error.value for error in app.error] == ["That file is not a readable photo"]
+    assert app.selectbox(key="category_people").value == "cooked_meal"
+
+
+def test_without_the_photo_extra_the_screen_says_how_to_turn_it_on(database, monkeypatch):
+    monkeypatch.setattr(supplier, "_model_installed", lambda: False)
+    app = start("Supplier")
+
+    assert any("uv sync --extra photo" in c.value for c in app.caption)

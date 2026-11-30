@@ -1,10 +1,13 @@
+import importlib.util
 from collections import defaultdict
 from datetime import datetime, timedelta
 
 import streamlit as st
 
 from intake import shelf_life
+from intake.clip_scorer import clip_scores
 from intake.feed_check import required_ticks
+from intake.photo_classifier import suggest
 from intake.units import IST, kg_to_meals, meals_to_kg
 from match.runs import move_down
 from store import actions, queries
@@ -48,17 +51,65 @@ def _ticks(tier, key):
     ]
 
 
+def _model_installed():
+    return all(importlib.util.find_spec(name) for name in ("torch", "transformers"))
+
+
+def _photo():
+    """An optional photo suggests the category and diet. Returns (suggestion, is_new)."""
+    if not _model_installed():
+        st.caption("Photo suggestions are off. To turn them on: uv sync --extra photo")
+        return None, False
+    photo = st.file_uploader(
+        "Photo of the food (optional)", type=["jpg", "jpeg", "png"], key="photo"
+    )
+    st.caption("Food photos only. The photo is read on this computer and not saved.")
+    state = st.session_state
+    if photo is None:
+        state.pop("photo_seen", None)
+        return None, False
+    fresh = photo.file_id != state.get("photo_seen")
+    if fresh:  # score each upload once, not on every rerun
+        with st.spinner("Looking at the photo. The first one can take a minute."):
+            try:
+                state["photo_result"] = suggest(photo.getvalue(), clip_scores)
+            except ValueError as error:
+                state["photo_result"] = sentence(str(error))
+            except OSError:  # the model could not be downloaded or opened
+                state["photo_result"] = "The photo model could not load. Fill in the form by hand."
+        state["photo_seen"] = photo.file_id
+    result = state["photo_result"]
+    if isinstance(result, str):
+        st.error(result)
+        return None, False
+    st.markdown(f"**Suggested:** {CATEGORY_LABELS[result.category]}, {DIET_LABELS[result.diet]}")
+    st.caption(
+        f"Confidence: category {result.category_confidence:.0%}, diet {result.diet_confidence:.0%}."
+        " A suggestion only: you decide."
+    )
+    if result.needs_review:
+        st.warning("Not sure about this photo. Check the category and diet yourself.")
+    return result, fresh
+
+
 def _post(conn, donor_id, now):
     st.header("Post surplus")
+    suggestion, fresh = _photo()
     tier = st.radio(
         "Who is this food for?", shelf_life.TIERS, format_func=TIER_LABELS.get,
         captions=TIER_HELP, key="tier", horizontal=True,
     )
     # Widget keys carry the tier, so a choice never survives into a tier that forbids it.
     categories = [c for c in shelf_life.CATEGORIES if c != "scraps" or tier == "compost"]
-    category = st.selectbox(
-        "Category", categories, format_func=CATEGORY_LABELS.get, key=f"category_{tier}"
-    )
+    key = f"category_{tier}"
+    if suggestion and suggestion.category == "scraps" and tier != "compost":
+        st.info("The photo looks like plate scraps. Choose Compost to use that category.")
+    # The photo never picks the tier. A tier switched to later starts from the suggestion too.
+    if suggestion and suggestion.category in categories and (fresh or key not in st.session_state):
+        st.session_state[key] = suggestion.category
+    category = st.selectbox("Category", categories, format_func=CATEGORY_LABELS.get, key=key)
+    if suggestion and fresh:
+        st.session_state["diet"] = suggestion.diet
     diet = st.radio(
         "Diet", list(DIET_LABELS), format_func=DIET_LABELS.get, key="diet", horizontal=True
     )

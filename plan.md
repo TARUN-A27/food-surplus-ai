@@ -112,8 +112,11 @@ Done when quantity, category and diet are scored by hand on 10 sample phrases an
   `photo` extra (`uv sync --extra photo`). The first call downloads the model (about 600 MB).
   Run only on a generated picture so far, never on food photos. Its test runs only where the
   model is already downloaded, and takes about 50 s.
-- [ ] Photo upload on Post surplus: fills the form, shows the confidence, and a low one
-  asks the person to check
+- [x] Photo upload on Post surplus (`ui/supplier.py`): fills the category and diet, shows the
+  confidence, and a low one asks the person to check. It never picks the tier. A scraps photo
+  waits for the Compost tier. Without the `photo` extra it says how to turn it on. Uploads are
+  capped at 20 MB (`.streamlit/config.toml`). Seen working in the running app on two drawn
+  cards; the first photo took about 2 minutes while the model loaded, the next under 8 s.
 - [ ] About 50 hand-labelled food photos (none exist yet), and the measured top-1 accuracy
 
 The phrases and the 0.6 threshold are unverified placeholders until the photo set scores them.
