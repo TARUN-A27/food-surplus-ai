@@ -55,7 +55,7 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-1 | Pick a role (Supplier, Receiver, Driver or Coordinator), then which donor, receiver or vehicle. No login | Must |
+| FR-1 | Pick a role (Supplier, Receiver, Driver, Coordinator or Admin), then which donor, receiver or vehicle. No login when run on this computer; the hosted app signs people in (FR-33) | Must |
 | FR-2 | A donor posts a batch: tier, category, diet, quantity (at most 10,000 kg *(proposed)*; for people, typed in meals or kg *(proposed)*), cooked time (a time later than now means yesterday *(proposed)*; category and diet start empty) and storage (room temperature or chilled; storage is *(proposed)*) | Must |
 | FR-3 | A typed sentence fills the batch form (AI text intake), using a model on the computer with word rules, and the rules alone when the model is missing. Veg is never filled, only offered as a guess | Must |
 | FR-4 | A photo suggests category and diet, with a confidence score (AI photo intake). It fills only empty fields it is sure about, and never veg | Must |
@@ -87,6 +87,10 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | FR-30 | A supplier sees where the vehicle for an accepted, planned match is, how far it is in minutes, and an estimated pickup time next to the planned one, until the food is picked up *(proposed)* | Should |
 | FR-31 | A receiver sees the same for the drop-off. Before the pickup, the estimate counts the pickup stop first *(proposed)* | Should |
 | FR-32 | A driver marks a pickup done. The supplier then sees "Picked up" *(proposed)* | Should |
+| FR-33 | The hosted app (`FOOD_AUTH=on`) shows a sign-in page first. An account has one role and acts for one donor, receiver or vehicle, and sees nothing else. Five wrong passwords lock the account for 5 minutes. There are 2 demo accounts for each role, made by `python -m store.auth` *(proposed)* | Should |
+| FR-34 | An admin adds, changes and removes donors, receivers and vehicles, with every rule of the database still applied. An admin also sees what the database holds, exports each data table as a CSV file, removes a batch with its offers, and drops an offer or delivery that has not happened *(proposed)* | Should |
+| FR-35 | An admin makes accounts, gives an account a new password (shown once), unlocks it and removes it, but never removes their own account or the last admin *(proposed)* | Should |
+| FR-36 | A change that would break a delivery is refused: a receiver's type and a vehicle's use are fixed once made, a vehicle's capacity and insulation are fixed while a delivery is planned for it, a row with history cannot be removed, and a batch with received food stays, because the waste-avoided total counts it *(proposed)* | Should |
 
 ## 5. Data
 
@@ -98,6 +102,7 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | Batch | donor, tier, category, diet, quantity, cooked time, storage, feed check, expiry deadline, status |
 | Match | batch, receiver, quantity, status, received quantity, offered time, vehicle, planned pickup and delivery times, picked-up time |
 | Vehicle position | vehicle, latitude, longitude, accuracy, time received (one row per vehicle, the latest) |
+| Account | username, role, what it acts for (a donor, receiver or vehicle; no one for a coordinator or admin), password hash, wrong tries, lock time |
 
 Food vehicles carry both `people` and `animals` batches *(proposed)*. Quantities are stored in
 kg; food for people is also shown in meals, at 0.4 kg per meal (unverified). The categories
@@ -117,6 +122,7 @@ only to compost.
 | NFR-7 | Synthetic data and AI suggestions are labelled as such on screen |
 | NFR-8 | A driver's position is stored only as the latest one, in the app's database (this computer, or Supabase when `FOOD_DB` names it), and is shown only through an accepted match; a position older than 5 minutes is not shown |
 | NFR-9 | The database is SQLite on this computer unless `FOOD_DB` is a `postgresql://` address; the Supabase address, with its password, lives only in `.env`, and the app's login has no rights on any other app's tables |
+| NFR-10 | Passwords are stored only as salted scrypt hashes. The demo passwords are saved in `demo-logins.txt`, which git and the Docker image leave out |
 
 ## 7. Success criteria
 

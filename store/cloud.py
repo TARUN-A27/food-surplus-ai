@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 SCHEMA_NAME = re.compile(r"[a-z_][a-z0-9_]*")
 PLAN_LOCK = 7243  # advisory lock key: one route plan at a time, as BEGIN IMMEDIATE does on SQLite
-IDENTITY_TABLES = ("donors", "receivers", "vehicles", "batches", "matches")
+IDENTITY_TABLES = ("donors", "receivers", "vehicles", "batches", "matches", "users")
 
 
 def is_url(target) -> bool:

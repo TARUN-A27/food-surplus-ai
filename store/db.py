@@ -45,8 +45,11 @@ def _clock(column):
 
 NAME = "name TEXT NOT NULL CONSTRAINT named CHECK (name <> '')"
 
+LOGIN_ROLES = ("supplier", "receiver", "driver", "coordinator", "admin")
+
 # Dropped children first, because of the foreign keys.
 SCHEMA = (
+    "DROP TABLE IF EXISTS users",
     "DROP TABLE IF EXISTS matches",
     "DROP TABLE IF EXISTS batches",
     "DROP TABLE IF EXISTS vehicle_positions",
@@ -112,10 +115,22 @@ SCHEMA = (
         deliver_at TEXT,
         picked_up_at TEXT
     ) STRICT""",
+    # Demo logins for the hosted app (store/auth.py). party_id is the donor, receiver or
+    # vehicle the account acts for, so it has no foreign key: it points at three tables.
+    f"""CREATE TABLE users (
+        id INTEGER PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE CONSTRAINT named_user CHECK (username <> ''),
+        role {_one_of("role", LOGIN_ROLES)},
+        party_id INTEGER,
+        password_hash TEXT NOT NULL,
+        failed_logins INTEGER NOT NULL DEFAULT 0,
+        locked_until TEXT,
+        CONSTRAINT party_for_role CHECK ((role IN ('coordinator', 'admin')) = (party_id IS NULL))
+    ) STRICT""",
 )
 
 # Raise this when the tables change, so an older database is not used by mistake.
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 6
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
@@ -132,6 +147,12 @@ def connect(target: str | Path):
 def database_file(conn: sqlite3.Connection) -> str:
     """The file this connection has open, so a screen can open its own."""
     return conn.execute("PRAGMA database_list").fetchone()["file"]
+
+
+def describe(conn) -> str:
+    """Which database this is, for a screen: the file's name, or the Supabase host and schema."""
+    target = database_file(conn)
+    return cloud.describe(target) if cloud.is_url(target) else Path(target).name
 
 
 def create_schema(conn: sqlite3.Connection) -> None:

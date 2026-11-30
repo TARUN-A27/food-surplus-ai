@@ -1,5 +1,6 @@
 import json
-from datetime import datetime, timedelta
+import re
+from datetime import datetime, time, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -8,7 +9,7 @@ from streamlit.testing.v1 import AppTest
 
 from intake.units import IST
 from route.runs import plan_pickups
-from store import actions
+from store import actions, auth, manage
 from store.db import connect, create_schema
 from test_photo_classifier import favouring
 from ui import driver, supplier
@@ -17,6 +18,7 @@ TABS = {
     "Supplier": ["Post surplus", "My donations"],
     "Receiver": ["Incoming food", "My needs"],
     "Coordinator": ["Matches", "Routes", "Impact"],
+    "Admin": ["Overview", "Donors", "Receivers", "Vehicles", "Accounts", "Food and matches"],
 }
 
 
@@ -77,7 +79,8 @@ def test_role_shows_its_tabs_and_sample_label(role, database):
 
 @pytest.mark.parametrize("role", list(TABS))
 def test_each_screen_has_one_page_title(role, database):
-    assert len(start(role).title) == len(TABS[role])
+    # The Admin screen draws only the tab that is chosen; the others draw all their tabs.
+    assert len(start(role).title) == (1 if role == "Admin" else len(TABS[role]))
 
 
 def test_the_app_is_named_sur_plus_and_has_no_sidebar(database):
@@ -831,7 +834,9 @@ def test_the_supplier_sees_when_the_van_arrives_and_where_it_is(database):
     app = switch(start("Receiver"), "Supplier")
 
     assert any(m.startswith("**Arriving about ") for m in words(app))
-    assert any(c.startswith("In about ") and "Location 10 s ago." in c for c in words(app))
+    # The position was saved 10 s before the page was drawn, and drawing takes longer on a busy
+    # machine, so the age is a few seconds more, never fewer.
+    assert any(re.search(r"^In about \d+ min\..* Location \d+ s ago\.$", c) for c in words(app))
     assert len(app.get("deck_gl_json_chart")) == 1
 
 
@@ -907,3 +912,465 @@ def test_the_map_zooms_in_as_the_van_nears_and_always_holds_the_van():
     for gap in [0.5, 0.2, 0.16, 0.08, 0.04, 0.02, 0.013, 0.0066, 0.003, 0.0011, 0.0004]:
         half_view = MAP_HEIGHT * 360 / WORLD_PX / 2 ** _zoom(gap) / 2  # degrees, centre to edge
         assert gap <= 0.7 * half_view  # the van is inside the map, with room to spare
+
+
+# --- logins: the hosted app (FOOD_AUTH=on) ---
+
+PASSWORD = "abcd-efgh-jkmn"
+ACCOUNTS = {
+    "supplier": ("supplier1", "Sample Donor 1"),
+    "receiver": ("receiver1", "Sample Shelter 1"),
+    "driver": ("driver1", "Sample Van 1"),
+    "coordinator": ("coordinator1", "Coordinator"),
+    "admin": ("admin1", "Admin"),
+}
+
+
+@pytest.fixture
+def logins(database, monkeypatch, phone):
+    """The app with logins on, and one account for each role, all with PASSWORD."""
+    monkeypatch.setenv("FOOD_AUTH", "on")
+    conn = connect(database)
+    with conn:
+        for role, (name, _) in ACCOUNTS.items():
+            conn.execute(
+                "INSERT INTO users (username, role, party_id, password_hash) VALUES (?, ?, ?, ?)",
+                (name, role, None if role in ("coordinator", "admin") else 1, auth.hash_password(PASSWORD)),
+            )
+    conn.close()
+
+
+def launch():
+    return AppTest.from_file("../app.py", default_timeout=30).run()
+
+
+def sign_in(app, name, password=PASSWORD):
+    app.text_input(key="login_name").set_value(name)
+    app.text_input(key="login_password").set_value(password)
+    app.button(key="login_submit").click().run()
+    assert not app.exception
+    return app
+
+
+def test_with_logins_the_first_screen_is_the_sign_in_page_and_nothing_else(logins):
+    app = launch()
+
+    assert [t.value for t in app.title] == ["Sign in"]
+    assert not app.segmented_control and not app.tabs and not app.selectbox
+    assert [i.label for i in app.text_input] == ["Username", "Password"]
+    assert app.text_input(key="login_password").proto.type == 1  # a password box, not text
+
+
+def test_a_wrong_password_says_so_and_stays_on_the_page(logins):
+    app = sign_in(launch(), "supplier1", "wrong-pass-word")
+
+    assert [e.value for e in app.error] == ["Wrong username or password."]
+    assert [t.value for t in app.title] == ["Sign in"]
+    assert not app.tabs
+
+
+def test_a_wrong_name_gets_the_same_answer_as_a_wrong_password(logins):
+    app = sign_in(launch(), "nobody", PASSWORD)
+    assert [e.value for e in app.error] == ["Wrong username or password."]
+
+
+def test_an_empty_form_asks_for_both(logins):
+    app = launch()
+    app.button(key="login_submit").click().run()
+    assert [e.value for e in app.error] == ["Enter a username and a password."]
+
+
+@pytest.mark.parametrize("role", list(ACCOUNTS))
+def test_each_account_lands_on_its_own_screen_with_no_role_menu(role, logins):
+    name, shown = ACCOUNTS[role]
+    app = sign_in(launch(), name)
+
+    # The account fixes the role and who it acts for: no role menu, no picker.
+    assert not app.segmented_control
+    assert not {"donor", "receiver", "vehicle"} & {box.key for box in app.selectbox}
+    assert f"{name} · {shown}" in [t.value for t in app.text]
+    if role == "driver":
+        assert [t.value for t in app.title] == ["Your stops"]
+    else:
+        assert [tab.label for tab in app.tabs] == TABS[role.capitalize()]
+
+
+def test_an_account_acts_only_for_its_own_party(database, logins):
+    conn = connect(database)
+    with conn:
+        conn.execute("INSERT INTO donors VALUES (2, 'Sample Donor 2', 12.98, 77.60)")
+        conn.execute(
+            "INSERT INTO batches (donor_id, tier, category, diet, quantity_kg, cooked_at, storage,"
+            " feed_check, deadline) VALUES (2, 'people', 'bread', 'veg', 9, ?, 'room', 0, ?)",
+            (datetime.now(IST).isoformat(), (datetime.now(IST) + timedelta(hours=3)).isoformat()),
+        )
+    conn.close()
+    app = sign_in(launch(), "supplier1")
+    app.tabs[1].run()  # My donations
+
+    assert "Sample Donor 2" not in drawn_html(app) + " ".join(t.value for t in app.text)
+    assert "No donations yet. Post your first surplus." in [i.value for i in app.info]
+
+
+def test_signing_out_returns_to_the_sign_in_page(logins):
+    app = sign_in(launch(), "coordinator1")
+    assert app.tabs
+    app.button(key="sign_out").click().run()
+
+    assert [t.value for t in app.title] == ["Sign in"]
+    assert not app.tabs
+
+
+def test_five_wrong_tries_lock_an_account_even_for_its_password(logins):
+    app = launch()
+    for _ in range(auth.MAX_TRIES):
+        sign_in(app, "receiver1", "wrong-pass-word")
+    sign_in(app, "receiver1", PASSWORD)
+
+    assert [e.value for e in app.error] == ["Too many wrong tries. Try again in 5 min."]
+    assert not app.tabs
+
+
+def test_an_account_removed_while_signed_in_is_signed_out_on_the_next_run(database, logins):
+    app = sign_in(launch(), "supplier1")
+    assert app.tabs
+    conn = connect(database)
+    with conn:
+        conn.execute("DELETE FROM users WHERE username = 'supplier1'")
+    conn.close()
+    app.run()
+
+    assert [t.value for t in app.title] == ["Sign in"]
+    assert not app.tabs
+
+
+def test_with_no_accounts_the_page_says_how_to_make_them(database, monkeypatch, phone):
+    monkeypatch.setenv("FOOD_AUTH", "on")
+    app = launch()
+    assert "There are no accounts yet. Make them: uv run python -m store.auth" in [
+        c.value for c in app.caption
+    ]
+
+
+def test_with_logins_off_the_open_demo_still_has_its_role_menu(database, monkeypatch):
+    monkeypatch.delenv("FOOD_AUTH", raising=False)
+    app = launch()
+    assert app.segmented_control(key="role").value == "Supplier"
+    assert not app.text_input
+
+
+# --- the Admin screen ---
+
+
+def open_tab(app, tab):
+    """Choose a tab of the Admin screen, as a click on it would, and draw it."""
+    app.session_state["admin_tab"] = tab
+    app.run()
+    assert not app.exception
+    return app
+
+
+def admin_app(tab="Overview"):
+    app = start("Admin")
+    return open_tab(app, tab) if tab != "Overview" else app
+
+
+def db_rows(path, sql, *values):
+    conn = connect(path)
+    try:
+        return conn.execute(sql, values).fetchall()
+    finally:
+        conn.close()
+
+
+def newest_batch(path):
+    return db_rows(path, "SELECT MAX(id) FROM batches")[0][0]
+
+
+def test_only_the_chosen_tab_is_drawn_and_it_stays_chosen_after_a_change(database):
+    app = admin_app()
+    assert [t.value for t in app.title] == ["Overview"]  # not one title for each tab
+
+    open_tab(app, "Donors")
+    assert [t.value for t in app.title] == ["Donors"]
+    app.text_input(key="add_donors_name").set_value("Sample Donor 2")
+    app.button(key="add_donors_submit").click().run()
+
+    assert [s.value for s in app.success] == ["Added a donor."]
+    assert [t.value for t in app.title] == ["Donors"]  # still on Donors, not back on Overview
+    assert app.session_state["admin_tab"] == "Donors"
+
+
+def test_the_overview_counts_what_is_in_the_database_and_says_which_one(database):
+    app = admin_app()
+
+    assert [(m.label, m.value) for m in app.metric] == [
+        ("Donors", "1"), ("Receivers", "1"), ("Vehicles", "1"),
+        ("Batches", "0"), ("Matches", "0"), ("Accounts", "0"),
+    ]
+    assert "Working on app.db" in [t.value for t in app.text]
+    [counts] = [f.value for f in app.dataframe if "Of which" in f.value.columns]
+    assert list(counts["Data"]) == [
+        "Donors", "Receivers", "Vehicles", "Batches", "Matches", "Accounts",
+    ]
+    assert counts.loc[counts["Data"] == "Receivers", "Of which"].item() == "NGO 1"
+
+
+def test_the_overview_offers_a_csv_for_each_data_table_and_none_for_accounts(database):
+    labels = [button.proto.label for button in admin_app().get("download_button")]
+    assert labels == [
+        "Donors (CSV)", "Receivers (CSV)", "Vehicles (CSV)", "Batches (CSV)", "Matches (CSV)",
+    ]
+
+
+def test_a_donor_is_added_from_the_form(database):
+    app = admin_app("Donors")
+    app.text_input(key="add_donors_name").set_value("Sample Donor 2")
+    app.number_input(key="add_donors_lat").set_value(12.91)
+    app.number_input(key="add_donors_lon").set_value(77.61)
+    app.button(key="add_donors_submit").click().run()
+
+    assert not app.exception
+    assert [s.value for s in app.success] == ["Added a donor."]
+    [row] = db_rows(database, "SELECT name, lat, lon FROM donors WHERE id = 2")
+    assert tuple(row) == ("Sample Donor 2", 12.91, 77.61)
+
+
+def test_the_note_after_a_change_is_shown_once(database):
+    app = admin_app("Donors")
+    app.text_input(key="add_donors_name").set_value("Sample Donor 2")
+    app.button(key="add_donors_submit").click().run()
+    assert [s.value for s in app.success] == ["Added a donor."]
+    app.run()
+    assert not app.success
+
+
+def test_a_donor_form_that_breaks_a_rule_says_why_and_adds_nothing(database):
+    app = admin_app("Donors")
+    app.text_input(key="add_donors_name").set_value("   ")
+    app.button(key="add_donors_submit").click().run()
+
+    assert [e.value for e in app.error] == ["Name cannot be empty"]
+    assert len(db_rows(database, "SELECT 1 FROM donors")) == 1
+
+
+def test_a_receiver_that_opens_after_it_closes_is_refused(database):
+    app = admin_app("Receivers")
+    app.text_input(key="add_receivers_name").set_value("Late Shelter")
+    app.time_input(key="add_receivers_opens").set_value(time(21, 0))
+    app.button(key="add_receivers_submit").click().run()
+
+    assert [e.value for e in app.error] == ["The opening time must be before the closing time"]
+    assert len(db_rows(database, "SELECT 1 FROM receivers")) == 1
+
+
+def test_a_vehicle_is_added_with_its_choices(database):
+    app = admin_app("Vehicles")
+    app.text_input(key="add_vehicles_name").set_value("Sample Van 2")
+    app.selectbox(key="add_vehicles_use").select("waste")
+    app.selectbox(key="add_vehicles_insulated").select(0)
+    app.button(key="add_vehicles_submit").click().run()
+
+    assert [s.value for s in app.success] == ["Added a vehicle."]
+    [row] = db_rows(database, "SELECT name, use, insulated FROM vehicles WHERE id = 2")
+    assert tuple(row) == ("Sample Van 2", "waste", 0)
+
+
+def test_a_donor_is_renamed_from_the_change_form(database):
+    app = admin_app("Donors")
+    app.text_input(key="change_donors_1_name").set_value("Renamed Kitchen")
+    app.button(key="change_donors_1_submit").click().run()
+
+    assert [s.value for s in app.success] == ["Saved the donor."]
+    assert db_rows(database, "SELECT name FROM donors WHERE id = 1")[0][0] == "Renamed Kitchen"
+
+
+def test_what_cannot_change_is_greyed_out_and_named(database):
+    app = admin_app("Receivers")
+    assert app.selectbox(key="change_receivers_1_type").proto.disabled  # fixed once made
+    assert not app.text_input(key="change_receivers_1_name").proto.disabled
+    assert "Greyed out and fixed for now: Type." in [c.value for c in app.caption]
+
+
+def test_a_vehicle_with_a_planned_delivery_has_its_load_fields_greyed_out(database):
+    planned_match(database)
+    app = admin_app("Vehicles")
+
+    assert app.number_input(key="change_vehicles_1_capacity_kg").proto.disabled
+    assert app.selectbox(key="change_vehicles_1_insulated").proto.disabled
+    assert app.selectbox(key="change_vehicles_1_use").proto.disabled
+    assert not app.text_input(key="change_vehicles_1_name").proto.disabled
+    assert not app.number_input(key="change_vehicles_1_start_lat").proto.disabled
+
+
+def test_removing_needs_the_tick_and_then_removes(database):
+    conn = connect(database)
+    donor = manage.add_row(conn, "donors", {"name": "Spare Kitchen", "lat": 12.9, "lon": 77.5})
+    conn.close()
+    app = admin_app("Donors")
+    app.selectbox(key="pick_donors").select(donor).run()
+
+    app.button(key=f"remove_donors_{donor}").click().run()
+    assert [e.value for e in app.error] == ["Tick the box first"]
+    assert len(db_rows(database, "SELECT 1 FROM donors")) == 2
+
+    app.checkbox(key=f"sure_donors_{donor}").check().run()
+    app.button(key=f"remove_donors_{donor}").click().run()
+    assert [s.value for s in app.success] == ["Removed the donor."]
+    assert len(db_rows(database, "SELECT 1 FROM donors")) == 1
+
+
+def test_a_donor_with_a_batch_cannot_be_removed_and_the_refusal_names_no_one(database):
+    conn = connect(database)
+    with conn:
+        conn.execute("UPDATE donors SET name = '**Bold** [x](https://evil.example)' WHERE id = 1")
+        add_match(conn, 8, 8)
+    conn.close()
+    app = admin_app("Donors")
+    app.checkbox(key="sure_donors_1").check().run()
+    app.button(key="remove_donors_1").click().run()
+
+    assert [e.value for e in app.error] == [
+        "This donor is part of 1 batch, so it cannot be removed"
+    ]
+    assert len(db_rows(database, "SELECT 1 FROM donors")) == 1
+    # The odd name is in tables and pickers only, never in text drawn as Markdown.
+    assert not any("evil.example" in m.value for m in app.markdown)
+    assert not any("evil.example" in e.value for e in app.error)
+
+
+def test_an_account_is_made_and_its_password_is_shown_once_and_works(database):
+    app = admin_app("Accounts")
+    app.selectbox(key="new_role").select("supplier").run()
+    app.text_input(key="new_username").set_value(" Kitchen.One ")
+    app.button(key="new_account_submit").click().run()
+
+    assert [s.value for s in app.success] == [
+        "New password for kitchen.one. It is shown only now, so copy it."
+    ]
+    [password] = [c.value for c in app.code]
+    conn = connect(database)
+    assert auth.log_in(conn, "kitchen.one", password, datetime.now(IST))["role"] == "supplier"
+    conn.close()
+    app.run()
+    assert not app.success and not app.code  # gone on the next draw
+
+
+def test_a_username_that_is_taken_or_not_plain_is_refused(database):
+    conn = connect(database)
+    manage.create_account(conn, "boss1", "admin")
+    conn.close()
+    app = admin_app("Accounts")
+    app.text_input(key="new_username").set_value("BOSS1")
+    app.button(key="new_account_submit").click().run()
+    assert [e.value for e in app.error] == ["That username is taken"]
+
+    app.text_input(key="new_username").set_value("a b")
+    app.button(key="new_account_submit").click().run()
+    assert app.error[0].value.startswith("A username has 3 to 30 letters")
+
+
+def test_a_new_password_replaces_the_old_one(database):
+    conn = connect(database)
+    old = manage.create_account(conn, "boss1", "admin")
+    conn.close()
+    app = admin_app("Accounts")
+    app.button(key="reset_password").click().run()
+
+    [new] = [c.value for c in app.code]
+    conn = connect(database)
+    assert auth.log_in(conn, "boss1", new, datetime.now(IST))["username"] == "boss1"
+    with pytest.raises(ValueError):
+        auth.log_in(conn, "boss1", old, datetime.now(IST))
+    conn.close()
+
+
+def test_a_locked_account_shows_as_locked_and_unlock_opens_it(database):
+    conn = connect(database)
+    manage.create_account(conn, "boss1", "admin")
+    for _ in range(auth.MAX_TRIES):
+        with pytest.raises(ValueError):
+            auth.log_in(conn, "boss1", "wrong-pass", datetime.now(IST))
+    conn.close()
+    app = admin_app("Accounts")
+    [accounts] = [f.value for f in app.dataframe if "Username" in f.value.columns]
+    assert accounts["Status"].item().startswith("Locked until")
+
+    app.button(key="unlock_account").click().run()
+    assert [s.value for s in app.success] == ["Unlocked the account."]
+    assert db_rows(database, "SELECT locked_until FROM users")[0][0] is None
+
+
+def test_an_admin_cannot_remove_the_account_they_are_signed_in_with(database, logins):
+    app = open_tab(sign_in(launch(), "admin1"), "Accounts")
+    app.selectbox(key="pick_account").select("admin1").run()
+    app.checkbox(key="sure_account_admin1").check().run()
+    app.button(key="remove_account").click().run()
+
+    assert "You cannot remove the account you are signed in with" in [e.value for e in app.error]
+    assert db_rows(database, "SELECT 1 FROM users WHERE username = 'admin1'")
+
+
+def test_an_admin_can_remove_another_account(database, logins):
+    conn = connect(database)
+    manage.create_account(conn, "boss2", "admin")
+    conn.close()
+    app = open_tab(sign_in(launch(), "admin1"), "Accounts")
+    app.selectbox(key="pick_account").select("boss2").run()
+    app.checkbox(key="sure_account_boss2").check().run()
+    app.button(key="remove_account").click().run()
+
+    assert [s.value for s in app.success] == ["Removed the account."]
+    assert not db_rows(database, "SELECT 1 FROM users WHERE username = 'boss2'")
+
+
+def test_a_batch_is_removed_with_its_offers(database):
+    conn = connect(database)
+    with conn:
+        add_match(conn, 8, 8, "offered")
+    conn.close()
+    batch = newest_batch(database)
+    app = admin_app("Food and matches")
+    app.selectbox(key="pick_batch").select(batch).run()
+    app.checkbox(key=f"sure_batch_{batch}").check().run()
+    app.button(key="remove_batch").click().run()
+
+    assert [s.value for s in app.success] == ["Removed the batch."]
+    assert not db_rows(database, "SELECT 1 FROM batches")
+    assert not db_rows(database, "SELECT 1 FROM matches")
+
+
+def test_a_batch_with_received_food_cannot_be_removed(database):
+    conn = connect(database)
+    with conn:
+        add_match(conn, 8, 8, "received")
+    conn.close()
+    batch = newest_batch(database)
+    app = admin_app("Food and matches")
+    assert "Food from it was received and is in the waste-avoided total, so it stays." in [
+        c.value for c in app.caption
+    ]
+    app.checkbox(key=f"sure_batch_{batch}").check().run()
+    app.button(key="remove_batch").click().run()
+
+    assert [e.value for e in app.error] == [
+        "Food from this batch was received and is in the waste-avoided total, so the batch stays"
+    ]
+    assert db_rows(database, "SELECT 1 FROM batches")
+
+
+def test_an_accepted_delivery_is_dropped_from_the_screen(database):
+    match = planned_match(database)
+    app = admin_app("Food and matches")
+    app.selectbox(key="pick_match").select(match).run()
+    app.checkbox(key=f"sure_match_{match}").check().run()
+    app.button(key="drop_match").click().run()
+
+    assert [s.value for s in app.success] == ["Dropped the offer or delivery."]
+    assert db_rows(database, "SELECT status FROM matches WHERE id = ?", match)[0][0] == "dropped"
+
+
+def test_with_nothing_open_the_food_tab_says_so(database):
+    captions = [c.value for c in admin_app("Food and matches").caption]
+    assert "There are no batches." in captions
+    assert "There is no open offer or delivery." in captions
