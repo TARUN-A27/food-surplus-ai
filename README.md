@@ -21,5 +21,5 @@ Brainstorming and spec only. No product code yet.
 1. Load donors, NGOs and vehicles from CSV (synthetic sample data).
 2. Shelf-life lookup by food category and temperature gives an expiry deadline.
 3. PuLP assignment: capacity, travel time within shelf-life, diet, thermal fit.
-4. OR-Tools pickup-and-delivery routes for matched batches.
-5. Streamlit page: inputs, routes, waste-avoided counter.
+4. OR-Tools pickup-and-delivery routes for accepted matches.
+5. Streamlit app with Supplier, NGO and Coordinator interfaces, and a waste-avoided counter.

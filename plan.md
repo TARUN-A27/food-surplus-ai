@@ -17,7 +17,7 @@ it is.
 | 1 | Sample data and shelf-life | planned |
 | 2 | Matching (PuLP) | planned |
 | 3 | Routing (OR-Tools) | planned |
-| 4 | Streamlit app and waste counter | planned |
+| 4 | Three interfaces and waste counter | planned |
 | 5 | AI-2: text intake | planned |
 | 6 | AI-1: photo recognition | planned |
 
@@ -36,30 +36,35 @@ After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 
 
 - [ ] `data/make_synthetic.py`: about 30 donors, 20 NGOs, 8 vehicles
 - [ ] CSV loaders that reject bad rows with a clear message
+- [ ] SQLite storage for batches, NGO needs and matches, seeded from the CSVs (database file
+  ignored by git)
 - [ ] Shelf-life lookup (category and temperature) giving an expiry deadline
 
-Done when the sample data loads and every batch has a deadline.
+Done when the sample data is in the database and every batch has a deadline.
 
 ## Phase 2: matching
 
 - [ ] PuLP model: capacity, deadline, diet, vehicle type, a batch split across NGOs
+- [ ] Rejected and lapsed quantities go into the next run
 - [ ] Test that every match respects the constraints
 
 Done when that test passes on the sample data.
 
 ## Phase 3: routing
 
-- [ ] OR-Tools pickup-and-delivery routes for the matched batches
+- [ ] OR-Tools pickup-and-delivery routes for accepted matches
 
 Done when the sample set solves in under 10 s and every stop meets its deadline.
 
-## Phase 4: app
+## Phase 4: interfaces
 
-- [ ] Tabs: Intake, Matches, Routes, Impact
-- [ ] Confirm step for batches and matches
-- [ ] Waste-avoided counter (CO2e only with a cited factor)
+- [ ] Role menu: Supplier, NGO or Coordinator, then which supplier or NGO
+- [ ] Supplier: post surplus (with confirm), my donations
+- [ ] NGO: my needs, incoming food (accept, reject, confirm received)
+- [ ] Coordinator: matches, routes
+- [ ] Waste-avoided counter from confirmed deliveries (CO2e only with a cited factor)
 
-Done when the demo runs end to end on the sample data.
+Done when one batch goes from supplier post to NGO receipt in the app and the counter moves.
 
 ## Phase 5: AI-2 text intake
 
@@ -88,6 +93,8 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
 |---|---|
 | 2026-11-30 | First build is the matching core plus AI-1 and AI-2. |
 | 2026-11-30 | The GitHub repo is private. |
+| 2026-11-30 | Three interfaces (Supplier, NGO, Coordinator) in one app. No logins, no consumer interface. |
+| 2026-11-30 | SQLite for shared storage. |
 
 ## Open questions
 
@@ -99,3 +106,4 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
 5. Quantity unit: donors speak in meals, the waste counter reports kg. Which is canonical,
    and what is the conversion?
 6. CO2e: which emission factor, or leave it out?
+7. How long does an NGO have to answer before a match lapses? Proposed: 15 minutes.
