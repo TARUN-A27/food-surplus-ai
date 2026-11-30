@@ -54,6 +54,8 @@ def test_a_posted_batch_is_open_with_its_deadline():
         ({"tier": "animals", "ticked": FEED_CHECK_ITEMS}, "Packaging"),
         ({"quantity_kg": 0}, "more than zero"),
         ({"quantity_kg": 10001}, "10,000 kg"),
+        ({"category": None}, "choose a category"),
+        ({"diet": None}, "choose veg or non-veg"),
         ({"cooked_at": NOW + timedelta(minutes=5)}, "future"),
         ({"cooked_at": NOW - timedelta(hours=3)}, "too old for people"),
     ],

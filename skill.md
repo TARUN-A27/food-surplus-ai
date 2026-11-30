@@ -11,7 +11,12 @@ uv run python -m data.make_synthetic     # rewrite the sample CSVs
 uv run python -m store.db                # rebuild data/app.db from the CSVs (replaces it)
 uv run pytest                            # tests
 uv run streamlit run app.py              # app
+uv run python -m intake.score_messages   # score text intake on the sample messages
 ```
+
+Text intake uses Ollama on this computer, if it is there:
+`ollama pull qwen3:4b-instruct-2507-q4_K_M` once. `FOOD_TEXT_MODEL` names another model, or
+`off` for the word rules alone.
 
 ## Code
 
@@ -30,7 +35,7 @@ uv run streamlit run app.py              # app
 - Shelf-life values and emission factors carry a comment citing their source.
 - Synthetic data uses a fixed seed, so every machine gets the same CSVs.
 - OR-Tools solves run with a time limit: under 10 s on the sample set.
-- Tests run offline with no API key. One small test per module.
+- Tests run offline with no API key and never call a real model. One small test per module.
 
 ## The loop
 

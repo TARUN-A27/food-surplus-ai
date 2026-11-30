@@ -56,10 +56,10 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-1 | Pick a role (Supplier, Receiver or Coordinator), then which donor or receiver. No login | Must |
-| FR-2 | A donor posts a batch: tier, category, diet, quantity (at most 10,000 kg *(proposed)*), cooked time (a time later than now means yesterday *(proposed)*) and storage (room temperature or chilled; storage is *(proposed)*) | Must |
-| FR-3 | A typed sentence fills the batch form (AI text intake), with a regex fallback when no API key is set | Must |
+| FR-2 | A donor posts a batch: tier, category, diet, quantity (at most 10,000 kg *(proposed)*), cooked time (a time later than now means yesterday *(proposed)*; category and diet start empty) and storage (room temperature or chilled; storage is *(proposed)*) | Must |
+| FR-3 | A typed sentence fills the batch form (AI text intake), using a model on the computer with word rules, and the rules alone when the model is missing. Veg is never filled, only offered as a guess | Must |
 | FR-4 | A photo suggests category and diet, with a confidence score (AI photo intake) | Must |
-| FR-5 | A low-confidence suggestion is marked and left for the person to choose | Must |
+| FR-5 | A low-confidence suggestion is marked and left for the person to choose, showing the guess | Must |
 | FR-6 | The expiry deadline is shown before the donor confirms | Must |
 | FR-7 | Only batches the donor has confirmed enter matching | Must |
 | FR-8 | Confirming a `people` batch needs a tick that the food is untouched and safe to eat *(proposed)* | Should |

@@ -15,9 +15,10 @@ person.
   other docs on behaviour.
 - [`design.md`](design.md): before building or changing a screen.
 - [Design doc](docs/superpowers/specs/2026-11-30-food-surplus-matching-design.md): before
-  changing how shelf-life, matching, routing or AI intake are built; for routes, also the
-  [routing design](docs/superpowers/specs/2026-11-30-routing-design.md). Product code starts
-  once `plan.md` marks it approved.
+  changing how shelf-life, matching, routing or AI intake are built; for routes also the
+  [routing design](docs/superpowers/specs/2026-11-30-routing-design.md), and for text intake
+  the [text intake design](docs/superpowers/specs/2026-11-30-text-intake-design.md). Product
+  code starts once `plan.md` marks it approved.
 - [`product.md`](product.md): before changing users, scope or non-goals.
 - [`skill.md`](skill.md): before writing or running code.
 - [`fixlog.md`](fixlog.md): search it before debugging; add an entry after fixing a bug.

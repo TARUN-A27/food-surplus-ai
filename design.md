@@ -90,7 +90,7 @@ textColor = "#14202B"
 
 | # | Screen | Shows | Main action | Empty or error state | FR |
 |---|---|---|---|---|---|
-| 1 | Supplier: Post surplus | Sentence box, photo upload, tier choice, batch form, feed check for animals, "Deliver by" | Confirm batch | A missing field or tick is named next to it | 2 to 8, 24, 25, 27 |
+| 1 | Supplier: Post surplus | Message box with Fill the form, photo upload, tier choice, batch form, feed check for animals, "Deliver by" | Confirm batch | A missing field or tick is named next to it | 2 to 8, 24, 25, 27 |
 | 2 | Supplier: My donations | 20 batches, open ones first, with tier, status, who accepted, pickup time and vehicle; missed deadlines | none | "No donations yet. Post your first surplus." | 9, 26 |
 | 3 | Receiver: My needs | Receiver type, capacity, diet (NGOs), receiving hours | Save needs | "Set your needs to start getting offers." | 10 |
 | 4 | Receiver: Incoming food | Offers with tier, deadline and travel time; accepted food | Accept | "No offers right now." | 11 to 13 |
@@ -109,7 +109,8 @@ The route map (FR-22) is not drawn in the mockups.
 | People, Animals, Compost | The three tiers |
 | Deliver by | The expiry deadline |
 | Move to animals, Move to compost | Moving a batch down a tier |
-| Suggested, 62% sure | An AI suggestion, to be checked |
+| Suggested | A field filled from the message, to be checked |
+| Not sure, please choose | A field left empty, with a guess if there is one |
 | No answer | A lapsed offer |
 | Sample data | Synthetic data |
 

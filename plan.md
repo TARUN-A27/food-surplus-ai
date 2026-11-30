@@ -7,10 +7,11 @@ Last updated: 2026-11-30.
 
 ## Current focus
 
-Phases 0 to 4 are built: a batch goes from a supplier's post through matching, acceptance
-and pickup routes to a receiver's receipt, and the waste counter moves. Next: AI intake,
-Phases 5 and 6. The tier hours, the feed check, 0.4 kg per meal and 5 minutes of loading are
-unverified placeholders (open question 1).
+Phases 0 to 5 are built: a batch goes from a supplier's post (typed by hand or filled from a
+message) through matching, acceptance and pickup routes to a receiver's receipt, and the
+waste counter moves. Next: Phase 6, photo recognition, and the team's hand scoring of text
+intake on real messages. The tier hours, the feed check, 0.4 kg per meal and 5 minutes of
+loading are unverified placeholders (open question 1).
 
 ## Phases
 
@@ -21,7 +22,7 @@ unverified placeholders (open question 1).
 | 2 | Matching (PuLP) | done |
 | 3 | Routing (OR-Tools) | done |
 | 4 | Three interfaces and waste counter | done |
-| 5 | AI-2: text intake | planned |
+| 5 | AI-2: text intake | built, hand scoring open |
 | 6 | AI-1: photo recognition | planned |
 
 After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 and 3.
@@ -112,10 +113,29 @@ Known gaps from the Phase 4 review, none of which breaks a matching or safety ru
 
 ## Phase 5: AI-2 text intake
 
-- [ ] Regex parser (offline fallback)
-- [ ] LLM parser with a JSON schema, falling back to regex
+- [x] Word rules (offline fallback)
+- [x] A model on this computer with a JSON schema, combined with the rules
+- [x] Message box on Post surplus, with suggestions labelled
+- [ ] Score on 10 real messages from the team, by hand
 
 Done when quantity, category and diet are scored by hand on 10 sample phrases and correct.
+Rules and choices: [text intake design](docs/superpowers/specs/2026-11-30-text-intake-design.md).
+On the 10 made-up messages in `data/sample_messages.csv` (2026-11-30): 25 of 30 details
+filled correctly and 0 wrong, with and without the model. The other 5 are veg, which is never
+filled: the right guess showed for 4 with the model and 3 with the rules alone.
+
+Known gaps from the Phase 5 review:
+
+- On those 10 messages the word rules alone score the same as with the model. The model
+  mostly adds guesses, since it fills nothing on its own.
+- Word lists cannot cover every language: a fish or meat word that is not listed, in a
+  message that also says veg, would still offer veg as the guess.
+- Spoiled food ("kharab") can be suggested as a cooked meal. The supplier still picks who it
+  is for and ticks safety.
+- A converted amount (5 kg shown as 12 meals) does not say it was converted.
+- Amounts written in words ("twenty meals") are not filled.
+- The first message after a start waits about 8 s while the model loads.
+- The fallback without the model is tested in code, not by hand in the browser.
 
 ## Phase 6: AI-1 photo recognition
 
@@ -147,6 +167,8 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
 | 2026-11-30 | The screens (Phase 4) are built before routing (Phase 3), so the flow can be shown early. |
 | 2026-11-30 | Routes keep planned stops: a later run adds work only after each vehicle's last planned stop. |
 | 2026-11-30 | Routing allows 5 minutes to load or unload, drops what no vehicle can serve, and leaves a receiver that opens over 3 hours away to a later run *(all proposed)*. |
+| 2026-11-30 | Text intake uses a model on this computer (Ollama) with word rules, not an online service. |
+| 2026-11-30 | Category and veg or non-veg start empty. Veg is never filled, only offered as a guess, and the cooked time is never filled. |
 
 ## Open questions
 
@@ -155,7 +177,8 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
 2. Who takes which phases?
 3. Team workflow. Proposed: one branch per task, a pull request into `main`, reviewed by the
    other person.
-4. LLM provider for AI-2.
+4. Is the local model worth keeping? On the made-up messages the word rules fill the same
+   details; real messages will tell.
 5. CO2e: which emission factor, or leave it out?
 6. How long does a receiver have to answer before a match lapses? Proposed: 15 minutes.
 7. Which items marked *(proposed)* in `requirement.md` and `design.md` do we keep?
