@@ -1,0 +1,30 @@
+# Food Surplus AI
+
+Matches surplus food from kitchens and events to NGOs before it expires, plans the pickup
+routes, and counts the waste avoided. MoFPI social-impact student project: Python, PuLP,
+OR-Tools, Streamlit. The repo is shared by more than one person.
+
+@automate.md
+
+## Read first
+
+- [`plan.md`](plan.md): at the start of every task, for status, the current phase and open
+  questions. Update it in the same change that finishes or alters a task.
+- [Design doc](docs/superpowers/specs/2026-11-30-food-surplus-matching-design.md): before
+  changing shelf-life, matching, routing, AI intake or scope. Product code starts once
+  `plan.md` marks it approved.
+- [`skill.md`](skill.md): before writing or running code.
+- [`fixlog.md`](fixlog.md): search it before debugging; add an entry after fixing a bug.
+- [Original idea](gemini-code-1796016613835.md): background only. The design doc wins where
+  they differ.
+
+## Invariants
+
+- A person confirms every batch and every match.
+- Models only suggest, and the screen shows their confidence. A person decides whether food
+  is safe.
+- Every match respects NGO capacity, veg / non-veg diet, vehicle type and expiry deadline.
+- The app runs end to end with no API key.
+- Keys live in `.env`, which git ignores.
+- Photos are of food only and stay on the local machine.
+- Synthetic data is labelled synthetic, in files and on screen.

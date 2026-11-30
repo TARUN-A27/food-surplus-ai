@@ -117,4 +117,3 @@ OR-Tools routes -> Streamlit display and impact counter.
 
 - Approve this approach (AI-1 CLIP zero-shot, AI-2 LLM with regex fallback).
 - Which LLM provider to use for AI-2. Default: decide at build time, env var key.
-- Amrit's GitHub username for collaborator access.

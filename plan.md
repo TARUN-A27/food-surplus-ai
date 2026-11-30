@@ -1,0 +1,101 @@
+# Food Surplus AI: plan
+
+Status, phases and open decisions. Scope and reasoning live in the
+[design doc](docs/superpowers/specs/2026-11-30-food-surplus-matching-design.md).
+Last updated: 2026-11-30.
+
+## Current focus
+
+Get the design approved, then scaffold. **Design: not yet approved.** No product code until
+it is.
+
+## Phases
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | Repo, project docs, design approval, scaffold | **ACTIVE** |
+| 1 | Sample data and shelf-life | planned |
+| 2 | Matching (PuLP) | planned |
+| 3 | Routing (OR-Tools) | planned |
+| 4 | Streamlit app and waste counter | planned |
+| 5 | AI-2: text intake | planned |
+| 6 | AI-1: photo recognition | planned |
+
+After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 and 3.
+
+## Phase 0: foundation
+
+- [x] Private GitHub repo `TARUN-A27/food-surplus-ai`
+- [x] Design doc drafted
+- [x] `CLAUDE.md`, `automate.md`, `skill.md`, `plan.md`, `fixlog.md`
+- [ ] Design approved
+- [x] Amrit (`Amrit-NR`) added as collaborator
+- [ ] Scaffold: `pyproject.toml`, folders, one passing test
+
+## Phase 1: sample data and shelf-life
+
+- [ ] `data/make_synthetic.py`: about 30 donors, 20 NGOs, 8 vehicles
+- [ ] CSV loaders that reject bad rows with a clear message
+- [ ] Shelf-life lookup (category and temperature) giving an expiry deadline
+
+Done when the sample data loads and every batch has a deadline.
+
+## Phase 2: matching
+
+- [ ] PuLP model: capacity, deadline, diet, vehicle type, a batch split across NGOs
+- [ ] Test that every match respects the constraints
+
+Done when that test passes on the sample data.
+
+## Phase 3: routing
+
+- [ ] OR-Tools pickup-and-delivery routes for the matched batches
+
+Done when the sample set solves in under 10 s and every stop meets its deadline.
+
+## Phase 4: app
+
+- [ ] Tabs: Intake, Matches, Routes, Impact
+- [ ] Confirm step for batches and matches
+- [ ] Waste-avoided counter (CO2e only with a cited factor)
+
+Done when the demo runs end to end on the sample data.
+
+## Phase 5: AI-2 text intake
+
+- [ ] Regex parser (offline fallback)
+- [ ] LLM parser with a JSON schema, falling back to regex
+
+Done when quantity, category and diet are scored by hand on 10 sample phrases and correct.
+
+## Phase 6: AI-1 photo recognition
+
+- [ ] CLIP zero-shot category and veg / non-veg, with confidence
+- [ ] Low confidence goes to a person
+
+Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured.
+
+## Stretch
+
+- Batch passport: QR code, handoff timestamps, arrival photo check
+- Fine-tuned photo model
+- Learned shelf-life model
+- Tier 2 and Tier 3 routing
+
+## Decisions
+
+| Date | Decision |
+|---|---|
+| 2026-11-30 | First build is the matching core plus AI-1 and AI-2. |
+| 2026-11-30 | The GitHub repo is private. |
+
+## Open questions
+
+1. Is the design approved?
+2. Who takes which phases?
+3. Team workflow. Proposed: one branch per task, a pull request into `main`, reviewed by the
+   other person.
+4. LLM provider for AI-2.
+5. Quantity unit: donors speak in meals, the waste counter reports kg. Which is canonical,
+   and what is the conversion?
+6. CO2e: which emission factor, or leave it out?
