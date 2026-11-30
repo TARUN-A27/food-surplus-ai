@@ -7,9 +7,9 @@ Last updated: 2026-11-30.
 
 ## Current focus
 
-Phase 1 is built: sample data in SQLite, expiry deadlines and the feed check. Next: Phase 2,
-matching. The tier hours, the feed check and 0.4 kg per meal are unverified placeholders (open
-question 1).
+Phase 2 is built: `match.runs.run_matching` offers open food under every rule, and expired
+food can move down a tier. Next: Phase 3, routes. The tier hours, the feed check and 0.4 kg per
+meal are unverified placeholders (open question 1).
 
 ## Phases
 
@@ -17,8 +17,8 @@ question 1).
 |---|---|---|
 | 0 | Repo, project docs, design approval, scaffold | done |
 | 1 | Sample data and shelf-life | done |
-| 2 | Matching (PuLP) | **ACTIVE** |
-| 3 | Routing (OR-Tools) | planned |
+| 2 | Matching (PuLP) | done |
+| 3 | Routing (OR-Tools) | **ACTIVE** |
 | 4 | Three interfaces and waste counter | planned |
 | 5 | AI-2: text intake | planned |
 | 6 | AI-1: photo recognition | planned |
@@ -51,15 +51,18 @@ Done when the sample data is in the database and every batch has a deadline.
 
 Read the PuLP 4 entry in `fixlog.md` first.
 
-- [ ] PuLP model: tier, capacity, receiving hours, deadline, diet, vehicle type, a batch
+- [x] PuLP model: tier, capacity, receiving hours, deadline, diet, vehicle type, a batch
   split across receivers
-- [ ] Rejected and lapsed quantities go into the next run
-- [ ] Moving an expired batch down a tier, only after confirmation (FR-26)
-- [ ] Test that every match respects the constraints
+- [x] Rejected and lapsed quantities go into the next run
+- [x] Moving an expired batch down a tier, only after confirmation (FR-26)
+- [x] Test that every match respects the constraints
 
 Done when that test passes on the sample data.
 
 ## Phase 3: routing
+
+Matching only checks that one vehicle could reach in time, with one load per vehicle; routes
+must confirm each accepted match.
 
 - [ ] OR-Tools pickup-and-delivery routes for accepted matches
 - [ ] Compost only in waste vehicles
@@ -111,6 +114,7 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
 | 2026-11-30 | Design approved. Items marked *(proposed)* stay open. |
 | 2026-11-30 | Animals and compost join the first build in a light form. The NGO interface becomes Receiver. |
 | 2026-11-30 | Quantities are stored in kg, and food for people is also shown in meals. Until sources arrive, the idea's time windows and 0.4 kg per meal are used, marked unverified. |
+| 2026-11-30 | Matching: people before animals when vehicles are short, and a receiver that refused a batch is not offered it again *(both proposed)*. |
 
 ## Open questions
 

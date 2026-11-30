@@ -70,8 +70,8 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | FR-13 | A receiver confirms the quantity received, which may differ from the quantity offered | Must |
 | FR-14 | The coordinator runs matching. Every match goes to a receiver for the batch's tier, fits its capacity and receiving hours (and an NGO's diet), uses a suitable vehicle (insulated for perishable food for people) and can arrive before the deadline | Must |
 | FR-15 | Matching may split a batch across receivers | Must |
-| FR-16 | Matching delivers as much food as it can, then prefers shorter distances *(proposed)* | Must |
-| FR-17 | Food from rejected, lapsed and dropped matches returns to the batch for the next run | Must |
+| FR-16 | Matching delivers as much food to people as it can, then as much food overall, then prefers shorter distances *(proposed)* | Must |
+| FR-17 | Food from rejected, lapsed and dropped matches returns to the batch for the next run, and is not offered to the same receiver again *(the second part is proposed)* | Must |
 | FR-18 | The coordinator plans pickup-and-delivery routes for accepted matches, within vehicle capacity and deadlines. Compost travels only in waste vehicles, which carry nothing else | Must |
 | FR-19 | An accepted match that no route can serve in time is shown to the coordinator and marked `dropped` *(proposed)* | Should |
 | FR-20 | A waste-avoided counter adds up received quantity for each tier (kg, plus meals for people), and CO2e only with a cited factor | Must |
@@ -91,7 +91,7 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | Receiver | name, location, type (NGO, animal shelter, compost unit), capacity, receiving hours, diet accepted (NGOs) |
 | Vehicle | capacity, insulated or not, use (food or waste), start location *(proposed)* |
 | Batch | donor, tier, category, diet, quantity, cooked time, storage, feed check, expiry deadline, status |
-| Match | batch, receiver, quantity, status, received quantity |
+| Match | batch, receiver, quantity, status, received quantity, offered time |
 
 Food vehicles carry both `people` and `animals` batches *(proposed)*. Quantities are stored in
 kg; food for people is also shown in meals, at 0.4 kg per meal (unverified). The categories
