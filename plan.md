@@ -7,11 +7,12 @@ Last updated: 2026-11-30.
 
 ## Current focus
 
-Phases 0 to 5 are built: a batch goes from a supplier's post (typed by hand or filled from a
-message) through matching, acceptance and pickup routes to a receiver's receipt, and the
-waste counter moves. Next: Phase 6, photo recognition, and the team's hand scoring of text
-intake on real messages. The tier hours, the feed check, 0.4 kg per meal and 5 minutes of
-loading are unverified placeholders (open question 1).
+Phases 0 to 6 are built: a batch goes from a supplier's post (typed by hand, or filled from a
+message or a photo) through matching, acceptance and pickup routes to a receiver's receipt,
+and the waste counter moves. Next: the team reviews and merges the open pull requests, scores
+text intake on real messages, and checks the photo labels before measuring the accuracy
+again. The tier hours, the feed check, 0.4 kg per meal and 5 minutes of loading are
+unverified placeholders (open question 1).
 
 ## Phases
 
@@ -23,7 +24,7 @@ loading are unverified placeholders (open question 1).
 | 3 | Routing (OR-Tools) | done |
 | 4 | Three interfaces and waste counter | done |
 | 5 | AI-2: text intake | built, hand scoring open |
-| 6 | AI-1: photo recognition | done by the plan's test: 80% category top-1 measured on 60 public photos; tuning open |
+| 6 | AI-1: photo recognition | built, label check and tuning open |
 
 After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 and 3.
 
@@ -142,9 +143,9 @@ Known gaps from the Phase 5 review:
 - [x] Suggestion logic (`intake/photo_classifier.py`): phrases for each category and diet,
   a confidence from the scores, and a review flag below 0.6. Tested with a stand-in scorer.
 - [x] The CLIP scorer (`intake/clip_scorer.py`): `openai/clip-vit-base-patch32`, in the optional
-  `photo` extra (`uv sync --extra photo`). The first call downloads the model (about 600 MB).
-  Run only on a generated picture so far, never on food photos. Its test runs only where the
-  model is already downloaded, and takes about 50 s.
+  `photo` extra (`uv sync --extra photo`). The first call downloads the model (about 600 MB);
+  later loads use the saved copy without asking the network. Its test with the real model runs
+  only where the model is already downloaded.
 - [x] Photo upload on Post surplus (`ui/supplier.py`): fills only empty fields it is sure
   about (0.6 or more), never veg, so it never replaces a typed message or the person's choice.
   It shows the confidence, and a low one asks the person to check. It never picks the tier. A
@@ -161,7 +162,6 @@ Known gaps from the Phase 5 review:
   `data/photos/labels.csv` (columns `file,category,diet` and an optional `kg`) and prints the
   category top-1 accuracy, diet accuracy, how many wrong answers were not flagged for review,
   the mix-ups and the size check. Run: `uv run --extra photo python -m intake.measure_photos`.
-  Dry-run only on drawn stand-in images, so it has measured nothing about food yet.
 - [x] 60 labelled food photos in `data/photos/` (git-ignored) and the measured result below.
   They are public photos from Wikimedia Commons (CC BY-SA, CC BY, CC0 or public domain; authors
   and links in `data/photos/SOURCES.csv`, needed if any is ever shown). 98 were found by search
@@ -191,7 +191,7 @@ points. `data/photos/` sits in a OneDrive folder on this machine and may sync to
 harmless for these, but a donor's photos would leave the computer (NFR-5), so keep any real
 ones outside OneDrive.
 
-The phrases and the 0.6 threshold are unverified placeholders until the photo set scores them.
+The phrases and the 0.6 threshold are still untuned placeholders.
 A plain orange square scored 0.71 for category and 0.75 for diet, above the 0.6 review line:
 the model must pick one of the phrases and has no "not food" answer, so a confidence over
 0.6 does not yet mean the photo is food.
@@ -199,13 +199,31 @@ The diet phrases name no "no meat", because CLIP ignores negation: with it, MUTT
 called veg at 0.96. On six words drawn on cards (not photos) the diet was then right 5 of 6;
 DAL RICE was called non-veg at 0.93. Only the labelled photos can say how it does on food.
 
+**Real model after the review fixes (2026-11-30, a second computer, drawn pictures only, so
+nothing here measures accuracy on food):**
+
+- `uv sync --extra photo` added 43 packages, about 3 GB. All 240 tests passed, none skipped.
+- Through the post form (upload box stood in), the photo left a category from a message
+  alone, showed the size warning, and answered a broken file with a message. In the running
+  app, an upload filled the empty category and diet and marked both as suggested.
+- The first call took 49 s with the download, and each photo took under 2 s on the processor.
+- Found, and fixed the same day (`fixlog.md`): loading took 77 s with the internet cut off
+  (simulated) or behind an untrusted certificate, each load asked the network, and the first
+  download held the weights twice (1.2 GB). The saved copy is now loaded alone: 3 s with no
+  internet, and no requests. A half-downloaded copy, which could load without an error and
+  read every word wrong, is downloaded again or refused.
+- The first use still needs internet (without it the app gives up after about 26 s), so add
+  one photo while online before a demo. That first download was not re-run after the fix.
+- All ten pictures, a drawn flatbread among them, were called non-veg (62% to 91%), so
+  non-veg was filled each time. Three also filled a category, two of them pictures of nothing.
+  Real food photos have to show whether this lean matters.
+
 Open after the review of 2026-11-30:
 
 - A team member has to check the photo labels: the plan asks for hand-labelled photos, and
   Claude set these. The result above was also measured before phone rotation tags were read,
   so run the script again.
-- The review used a stand-in for the model. The photo form has not been tried with the real
-  model since the fixes.
+- The photo form has not been tried on real food photos since the fixes.
 
 Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured.
 

@@ -1,11 +1,12 @@
 """The CLIP call behind `intake.photo_classifier.Scorer` (AI-1, zero-shot).
 
 Needs the `photo` extra (`uv sync --extra photo`). The first call downloads the model, about
-600 MB, into the local Hugging Face cache; after that it runs offline. The photo is read in
-memory, never saved, and never sent anywhere (NFR-5).
+600 MB, into the local Hugging Face cache; after that it loads from there without using the
+network. The photo is read in memory, never saved, and never sent anywhere (NFR-5).
 """
 
 import io
+import os
 from functools import cache
 
 from PIL import Image, ImageOps
@@ -13,11 +14,26 @@ from PIL import Image, ImageOps
 MODEL = "openai/clip-vit-base-patch32"
 
 
-@cache
-def _load():
+def _load_from(**options):
     from transformers import CLIPModel, CLIPProcessor
 
-    return CLIPModel.from_pretrained(MODEL).eval(), CLIPProcessor.from_pretrained(MODEL)
+    model = CLIPModel.from_pretrained(MODEL, **options).eval()
+    processor = CLIPProcessor.from_pretrained(MODEL, **options)
+    # With its word files missing the processor still loads, and reads every word as unknown.
+    if len(processor.tokenizer) < 1000:
+        raise OSError("the saved photo model is incomplete")
+    return model, processor
+
+
+@cache
+def _load():
+    # Left on, the library asks the network in the background after loading, even for the saved
+    # copy, and fetches the weights a second time.
+    os.environ.setdefault("DISABLE_SAFETENSORS_CONVERSION", "1")
+    try:  # the saved copy alone: asking the network first stalls a minute when it cannot be reached
+        return _load_from(local_files_only=True)
+    except (OSError, ValueError):  # not downloaded yet, or only partly
+        return _load_from()
 
 
 def open_photo(image: bytes) -> Image.Image:

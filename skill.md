@@ -16,7 +16,8 @@ uv sync --extra photo                    # photo suggestions: PyTorch, then a mo
 uv run --extra photo python -m intake.measure_photos   # score data/photos/labels.csv
 ```
 
-Plain `uv sync` removes the photo packages again.
+Plain `uv sync` removes the photo packages again. The first photo downloads the model, so add
+one while online before showing the app without internet.
 
 Text intake uses Ollama on this computer, if it is there:
 `ollama pull qwen3:4b-instruct-2507-q4_K_M` once. `FOOD_TEXT_MODEL` names another model, or

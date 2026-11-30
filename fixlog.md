@@ -14,6 +14,20 @@ rediscovers them.
 
 ---
 
+### 2026-11-30: the saved photo model took 77 s to load without internet (Claude)
+- **Symptom:** with the network cut off, or behind an untrusted certificate, loading the
+  downloaded CLIP model took 77 s. Online, every load still sent requests to Hugging Face, and
+  the first use downloaded the weights twice.
+- **Root cause:** `from_pretrained` asks the Hub before using the saved copy and retries when it
+  cannot get through. transformers 5 also starts a background thread that fetches a safetensors
+  copy, even with `local_files_only=True`. Loading the saved copy alone has its own trap: with
+  the word files missing, `CLIPProcessor` loads anyway and reads every word as unknown.
+- **Fix:** load the saved copy alone, download only when it is missing or incomplete (the
+  tokenizer's size is checked), and set `DISABLE_SAFETENSORS_CONVERSION`
+  (`intake/clip_scorer.py`).
+- **Verify:** `tests/test_clip_scorer.py::test_a_saved_model_loads_without_asking_the_network`
+  and `::test_loading_leaves_no_request_running_in_the_background`
+
 ### 2026-11-30: a photo switched food to veg (Claude)
 - **Symptom:** adding a photo filled veg even at 50% confidence, replaced non-veg from a typed
   message or the supplier's own choice, and refilled a category as soon as it was cleared.
