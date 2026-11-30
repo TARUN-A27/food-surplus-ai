@@ -1,6 +1,7 @@
 # Food Surplus AI: plan
 
-Status, phases and open decisions. Scope and reasoning live in the
+Status, phases and open decisions. What to build: [requirement.md](requirement.md). Reasoning
+and architecture: the
 [design doc](docs/superpowers/specs/2026-11-30-food-surplus-matching-design.md).
 Last updated: 2026-11-30.
 
@@ -28,6 +29,7 @@ After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 
 - [x] Private GitHub repo `TARUN-A27/food-surplus-ai`
 - [x] Design doc drafted
 - [x] `CLAUDE.md`, `automate.md`, `skill.md`, `plan.md`, `fixlog.md`
+- [x] `product.md`, `requirement.md`, `design.md` and screen mockups (drafts)
 - [ ] Design approved
 - [x] Amrit (`Amrit-NR`) added as collaborator
 - [ ] Scaffold: `pyproject.toml`, folders, one passing test
@@ -44,7 +46,8 @@ Done when the sample data is in the database and every batch has a deadline.
 
 ## Phase 2: matching
 
-- [ ] PuLP model: capacity, deadline, diet, vehicle type, a batch split across NGOs
+- [ ] PuLP model: capacity, receiving hours, deadline, diet, vehicle type, a batch split
+  across NGOs
 - [ ] Rejected and lapsed quantities go into the next run
 - [ ] Test that every match respects the constraints
 
@@ -95,6 +98,7 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
 | 2026-11-30 | The GitHub repo is private. |
 | 2026-11-30 | Three interfaces (Supplier, NGO, Coordinator) in one app. No logins, no consumer interface. |
 | 2026-11-30 | SQLite for shared storage. |
+| 2026-11-30 | A new look for the screens, not a saved design system. Mockups are in Claude Design. |
 
 ## Open questions
 
@@ -107,3 +111,4 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
    and what is the conversion?
 6. CO2e: which emission factor, or leave it out?
 7. How long does an NGO have to answer before a match lapses? Proposed: 15 minutes.
+8. Which items marked *(proposed)* in `requirement.md` and `design.md` do we keep?

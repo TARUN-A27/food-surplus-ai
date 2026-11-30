@@ -27,11 +27,12 @@ supplier or NGO they are. There are no logins.
 | Interface | Used by | Screens |
 |---|---|---|
 | Supplier | Hotels, kitchens, event organisers | Post surplus (form, sentence or photo); My donations (status, pickup time) |
-| NGO | Shelters, community kitchens | My needs (capacity, veg / non-veg); Incoming food (accept, reject, confirm received) |
+| NGO | Shelters, community kitchens | My needs (capacity, veg / non-veg, receiving hours); Incoming food (accept, reject, confirm received) |
 | Coordinator | The team running the service | Matches; Routes; Waste-avoided counter |
 
 "Supplier" is the donor in the brief; code and data say `donor`. There is no consumer
-interface: the people who eat the food get it through the NGO.
+interface: the people who eat the food get it through the NGO. Screens and look:
+[design.md](../../../design.md).
 
 How a batch moves through the app:
 
@@ -47,9 +48,9 @@ How a batch moves through the app:
 1. Seed a SQLite database with donors, NGOs and vehicles from synthetic CSV files.
 2. Turn each batch into a record with category, quantity, prep time, diet and
    expiry deadline (shelf-life lookup).
-3. Match batches to NGOs with PuLP. Constraints: capacity, travel time within
-   the remaining shelf-life, diet compatibility, insulated vehicle for
-   perishables. Allow a batch to split across NGOs.
+3. Match batches to NGOs with PuLP. Constraints: capacity, NGO receiving hours,
+   travel time within the remaining shelf-life, diet compatibility, insulated
+   vehicle for perishables. Allow a batch to split across NGOs.
 4. Plan pickup-and-delivery routes with OR-Tools for accepted matches.
 5. Streamlit app with the Supplier, NGO and Coordinator interfaces.
 6. AI-1: photo to suggested category and diet, with a confidence score.
@@ -132,15 +133,7 @@ NGO accepts -> OR-Tools routes -> NGO confirms receipt -> impact counter.
 
 ## Success criteria
 
-- Demo runs end to end on synthetic data (about 30 donors, 20 NGOs, 8 vehicles).
-- Every match respects capacity, diet, vehicle type and deadline. A test checks this.
-- One batch goes from supplier post to NGO receipt through the three interfaces, and the
-  counter moves.
-- Route solve finishes in under 10 seconds on the sample set.
-- Text intake extracts quantity, category and diet correctly for 10 sample
-  phrases, scored by hand.
-- Photo classifier top-1 category accuracy reported on a small hand-labelled
-  set (target 50 photos). The score is reported as it is, even if low.
+Listed in [requirement.md](../../../requirement.md), section 7.
 
 ## Risks
 

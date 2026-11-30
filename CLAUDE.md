@@ -10,9 +10,13 @@ OR-Tools, Streamlit. The repo is shared by more than one person.
 
 - [`plan.md`](plan.md): at the start of every task, for status, the current phase and open
   questions. Update it in the same change that finishes or alters a task.
+- [`requirement.md`](requirement.md): before changing what the app does. It wins over the
+  other docs on behaviour.
+- [`design.md`](design.md): before building or changing a screen.
 - [Design doc](docs/superpowers/specs/2026-11-30-food-surplus-matching-design.md): before
-  changing shelf-life, matching, routing, AI intake, the interfaces or scope. Product code
-  starts once `plan.md` marks it approved.
+  changing how shelf-life, matching, routing or AI intake are built. Product code starts once
+  `plan.md` marks it approved.
+- [`product.md`](product.md): before changing users, scope or non-goals.
 - [`skill.md`](skill.md): before writing or running code.
 - [`fixlog.md`](fixlog.md): search it before debugging; add an entry after fixing a bug.
 - [Original idea](gemini-code-1796016613835.md): background only. The design doc wins where
@@ -23,7 +27,8 @@ OR-Tools, Streamlit. The repo is shared by more than one person.
 - A person confirms every batch and every match.
 - Models only suggest, and the screen shows their confidence. A person decides whether food
   is safe.
-- Every match respects NGO capacity, veg / non-veg diet, vehicle type and expiry deadline.
+- Every match respects NGO capacity and receiving hours, veg / non-veg diet, vehicle type and
+  expiry deadline.
 - The app runs end to end with no API key.
 - Keys live in `.env`, which git ignores.
 - Photos are of food only and stay on the local machine.
