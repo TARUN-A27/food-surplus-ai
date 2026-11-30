@@ -20,6 +20,12 @@ uv run streamlit run app.py              # app
 - Time is timezone-aware, in India Standard Time (`intake.units.IST`). Durations are in
   minutes, distances in km.
 - Quantities are stored in kg. Convert meals with `intake/units.py`.
+- Screens write through `store/actions.py` and read through `store/queries.py`; `ui/` only
+  draws. A refused action raises a `ValueError` worded for the person.
+- Show stored names with `st.text` or a table, so they are never read as Markdown or links.
+  Show amounts with `ui.common.quantity`.
+- The app opens `data/app.db`, or the file named in `FOOD_DB`, and creates a missing one from
+  the sample CSVs. `python -m store.db` rebuilds only `data/app.db`.
 - Shelf-life values and emission factors carry a comment citing their source.
 - Synthetic data uses a fixed seed, so every machine gets the same CSVs.
 - OR-Tools solves run with a time limit: under 10 s on the sample set.

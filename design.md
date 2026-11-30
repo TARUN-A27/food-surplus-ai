@@ -19,8 +19,8 @@ marked *(proposed)* have not been agreed.
 
 - **Sidebar:** role (Supplier, Receiver, Coordinator), then which donor or receiver, then the
   "Sample data" label.
-- **Main area:** one tab per screen, one column of content up to about 960 px wide. A receiver
-  opens on Incoming food.
+- **Main area:** one tab per screen, one column of content up to about 960 px wide; the
+  Coordinator uses the full width for its tables. A receiver opens on Incoming food.
 - **Phone:** the sidebar collapses (Streamlit's own behaviour) and rows stack.
 
 ## 3. Colour
@@ -83,13 +83,15 @@ textColor = "#14202B"
   stand in for the hex values above.
 - Hero number: custom Markdown, because the built-in metric is smaller than 48 px.
 - Icons: Streamlit's Material icons. No emoji.
+- Names from the database are drawn as plain text or in tables, never inside Markdown.
+- Impact figures sit two per row, so long totals are not cut off.
 
 ## 6. Screens
 
 | # | Screen | Shows | Main action | Empty or error state | FR |
 |---|---|---|---|---|---|
 | 1 | Supplier: Post surplus | Sentence box, photo upload, tier choice, batch form, feed check for animals, "Deliver by" | Confirm batch | A missing field or tick is named next to it | 2 to 8, 24, 25, 27 |
-| 2 | Supplier: My donations | Batches with tier, status, who accepted, pickup time; missed deadlines | none | "No donations yet. Post your first surplus." | 9, 26 |
+| 2 | Supplier: My donations | 20 batches, open ones first, with tier, status, who accepted, pickup time; missed deadlines | none | "No donations yet. Post your first surplus." | 9, 26 |
 | 3 | Receiver: My needs | Receiver type, capacity, diet (NGOs), receiving hours | Save needs | "Set your needs to start getting offers." | 10 |
 | 4 | Receiver: Incoming food | Offers with tier, deadline and travel time; accepted food | Accept | "No offers right now." | 11 to 13 |
 | 5 | Coordinator: Matches | Open batches, match results by tier, unmatched food | Run matching | "No open batches." | 14 to 17, 21 |

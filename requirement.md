@@ -32,8 +32,8 @@ a SQLite database. Non-goals are in [product.md](product.md).
 | Match | Part or all of one batch, offered to one receiver |
 | Route | One vehicle's pickups and drop-offs, in order |
 
-- **Batch status:** `open`, then `done` (all of it received) or `expired` (the deadline passed
-  with food undelivered). An expired batch that is moved down a tier is `open` again, with a
+- **Batch status:** `open`, then `done` (all of it received, or what is left is too small to
+  offer) or `expired` (the deadline passed with food undelivered). An expired batch that is moved down a tier is `open` again, with a
   new deadline.
 - **Match status:** `offered`, then `accepted`, `rejected` or `lapsed` (no answer in time). An
   accepted match ends `received` or `dropped` (it cannot arrive before the deadline).
@@ -56,7 +56,7 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-1 | Pick a role (Supplier, Receiver or Coordinator), then which donor or receiver. No login | Must |
-| FR-2 | A donor posts a batch: tier, category, diet, quantity, cooked time and storage (room temperature or chilled; storage is *(proposed)*) | Must |
+| FR-2 | A donor posts a batch: tier, category, diet, quantity (at most 10,000 kg *(proposed)*), cooked time (a time later than now means yesterday *(proposed)*) and storage (room temperature or chilled; storage is *(proposed)*) | Must |
 | FR-3 | A typed sentence fills the batch form (AI text intake), with a regex fallback when no API key is set | Must |
 | FR-4 | A photo suggests category and diet, with a confidence score (AI photo intake) | Must |
 | FR-5 | A low-confidence suggestion is marked and left for the person to choose | Must |
@@ -67,9 +67,9 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | FR-10 | A receiver sets its capacity and receiving hours. An NGO also sets the diet it accepts (veg only, or any) | Must |
 | FR-11 | A receiver sees each offer: donor, food, quantity, deadline and estimated travel time | Must |
 | FR-12 | A receiver accepts or rejects each offer. An unanswered offer lapses (time limit open) | Must |
-| FR-13 | A receiver confirms the quantity received, which may differ from the quantity offered | Must |
+| FR-13 | A receiver confirms the quantity received, which may be less than offered. More than offered is refused, allowing half a meal of rounding *(proposed)* | Must |
 | FR-14 | The coordinator runs matching. Every match goes to a receiver for the batch's tier, fits its capacity and receiving hours (and an NGO's diet), uses a suitable vehicle (insulated for perishable food for people) and can arrive before the deadline | Must |
-| FR-15 | Matching may split a batch across receivers | Must |
+| FR-15 | Matching may split a batch across receivers. No offer is smaller than half a meal, 0.2 kg *(proposed)* | Must |
 | FR-16 | Matching delivers as much food to people as it can, then as much food overall, then prefers shorter distances *(proposed)* | Must |
 | FR-17 | Food from rejected, lapsed and dropped matches returns to the batch for the next run, and is not offered to the same receiver again *(the second part is proposed)* | Must |
 | FR-18 | The coordinator plans pickup-and-delivery routes for accepted matches, within vehicle capacity and deadlines. Compost travels only in waste vehicles, which carry nothing else | Must |
@@ -80,7 +80,7 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | FR-23 | The database is seeded from synthetic CSV files: about 30 donors, 20 NGOs and 8 vehicles, plus 5 animal shelters, 3 compost units, and 2 of the vehicles for waste *(those three counts are proposed)*, and 15 sample batches. Bad rows are rejected with a clear message | Must |
 | FR-24 | Every batch has a tier chosen by the donor. No model chooses it | Must |
 | FR-25 | An `animals` batch needs a feed check ticked by the donor: no onion, garlic, chocolate or mould, and not heavily oiled or spiced. Food that fails it can only go to compost | Must |
-| FR-26 | A batch past its deadline can be moved down a tier (to `animals` or `compost`) when the donor *(who confirms is proposed)* confirms it. A move to `animals` needs FR-25. The app never moves food by itself | Must |
+| FR-26 | A batch past its deadline can be moved down a tier (to `animals` or `compost`) when the donor *(who confirms is proposed)* confirms it. A move needs the new tier's ticks (FR-25, FR-27). The app never moves food by itself | Must |
 | FR-27 | `animals` and `compost` batches need a tick that packaging and cutlery are removed *(proposed)* | Should |
 
 ## 5. Data

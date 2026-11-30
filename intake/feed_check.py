@@ -13,7 +13,19 @@ FEED_CHECK_ITEMS = (
 )
 
 
-def missing_items(ticked: Iterable[str]) -> list[str]:
-    """The items not ticked. An empty list means the food may go to animals."""
+SAFE_ITEM = "I confirm this food is untouched and safe to eat"  # FR-8
+PACKAGING_ITEM = "Packaging and cutlery removed"  # FR-27
+
+
+def required_ticks(tier: str) -> tuple[str, ...]:
+    """Everything the donor must tick before a batch can go to this tier."""
+    if tier == "people":
+        return (SAFE_ITEM,)
+    if tier == "animals":
+        return (*FEED_CHECK_ITEMS, PACKAGING_ITEM)
+    return (PACKAGING_ITEM,)
+
+
+def missing_ticks(tier: str, ticked: Iterable[str]) -> list[str]:
     ticked = set(ticked)
-    return [item for item in FEED_CHECK_ITEMS if item not in ticked]
+    return [item for item in required_ticks(tier) if item not in ticked]

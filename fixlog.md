@@ -14,6 +14,33 @@ rediscovers them.
 
 ---
 
+### 2026-11-30: stored names were drawn as Markdown (Claude)
+- **Symptom:** a donor name holding Markdown showed bold text and links, and could load a
+  remote image. Escaping it still left bare web addresses clickable.
+- **Root cause:** `st.write`, `st.markdown` and `st.caption` render Markdown, and Streamlit
+  links bare addresses in it.
+- **Fix:** names are drawn with `st.text` (`ui/supplier.py`, `ui/receiver.py`).
+- **Verify:** `tests/test_app.py::test_a_name_with_markdown_and_links_is_shown_as_typed`
+
+### 2026-11-30: a delivered batch with a little left stayed open (Claude)
+- **Symptom:** 10 kg of a 10.1 kg batch was received; the batch stayed open, then expired.
+- **Root cause:** offers under half a meal are not made, but `done` still needed less than
+  0.01 kg left.
+- **Fix:** a batch is done when less than `MIN_OFFER_KG` is left (`store/actions.py`).
+- **Verify:** `tests/test_actions.py::test_a_leftover_too_small_to_offer_still_finishes_the_batch`
+
+### 2026-11-30: cutting a long donation list hid a live batch (Claude)
+- **Symptom:** a donor with a long history could not see an open batch posted earlier.
+- **Root cause:** the list was cut by posting order alone.
+- **Fix:** open batches come first (`store/queries.py`).
+- **Verify:** `tests/test_app.py::test_a_long_history_is_cut_to_twenty_without_hiding_a_live_batch`
+
+### 2026-11-30: Streamlit cuts long metric values short (Claude)
+- **Symptom:** a total showed as "1,234,568…" with four metrics in a row.
+- **Root cause:** `st.metric` truncates a value wider than its column.
+- **Fix:** two metrics per row (`ui/coordinator.py`).
+- **Verify:** by eye at 1280 px and on a phone width; no test sees the width.
+
 ### 2026-11-30: matches of expired food blocked receivers and vehicles (Claude)
 - **Symptom:** after a batch expired with an accepted match, new food was not offered to that
   receiver.

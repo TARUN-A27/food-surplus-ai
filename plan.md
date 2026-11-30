@@ -7,9 +7,10 @@ Last updated: 2026-11-30.
 
 ## Current focus
 
-Phase 2 is built: `match.runs.run_matching` offers open food under every rule, and expired
-food can move down a tier. Next: Phase 3, routes. The tier hours, the feed check and 0.4 kg per
-meal are unverified placeholders (open question 1).
+Phase 4's screens are built: a batch goes from a supplier's post through matching to a
+receiver's receipt, and the waste counter moves. Next: Phase 3, routes, which also fills the
+Routes tab. The tier hours, the feed check and 0.4 kg per meal are unverified placeholders
+(open question 1).
 
 ## Phases
 
@@ -19,7 +20,7 @@ meal are unverified placeholders (open question 1).
 | 1 | Sample data and shelf-life | done |
 | 2 | Matching (PuLP) | done |
 | 3 | Routing (OR-Tools) | **ACTIVE** |
-| 4 | Three interfaces and waste counter | planned |
+| 4 | Three interfaces and waste counter | done, except the Routes tab |
 | 5 | AI-2: text intake | planned |
 | 6 | AI-1: photo recognition | planned |
 
@@ -66,20 +67,35 @@ must confirm each accepted match.
 
 - [ ] OR-Tools pickup-and-delivery routes for accepted matches
 - [ ] Compost only in waste vehicles
+- [ ] The Coordinator's Routes tab, and pickup times on My donations
 
 Done when the sample set solves in under 10 s, every stop meets its deadline and no vehicle
 mixes compost with food.
 
 ## Phase 4: interfaces
 
-- [ ] Role menu: Supplier, Receiver or Coordinator, then which supplier or receiver
-- [ ] Supplier: post surplus (tier, feed check, confirm), my donations (move down a tier)
-- [ ] Receiver: my needs, incoming food (accept, reject, confirm received)
-- [ ] Coordinator: matches, routes
-- [ ] Waste-avoided counter per tier from confirmed deliveries (CO2e only with a cited factor)
+- [x] Role menu: Supplier, Receiver or Coordinator, then which supplier or receiver
+- [x] Supplier: post surplus (tier, feed check, confirm), my donations (move down a tier)
+- [x] Receiver: my needs, incoming food (accept, reject, confirm received)
+- [x] Coordinator: matches (routes come with Phase 3)
+- [x] Waste-avoided counter per tier from confirmed deliveries (CO2e only with a cited factor)
 
 Done when one batch goes from supplier post to receiver receipt in the app and the counter
 moves.
+
+Known gaps from the Phase 4 review, none of which breaks a matching or safety rule:
+
+- Two matching runs at the same instant: one shows "database is locked". Nothing is offered
+  twice.
+- Clicking Confirm batch twice posts two batches.
+- Coordinator: with no open batches it says "Everything open has been offered", not the
+  design's "No open batches". The expired count includes compost, which cannot move down.
+  At 1280 px the offers table needs sideways scrolling for its last columns.
+- Look: screen titles are 36 px (design 28), buttons 40 px high (design 44), the sample label
+  is not a yellow chip, and the Impact caption is worded differently.
+- A receiver cannot set zero capacity to pause offers.
+- `store.actions` accepts a NaN quantity; the screens cannot send one.
+- Why a batch has no match (FR-21) is not shown.
 
 ## Phase 5: AI-2 text intake
 
@@ -115,6 +131,7 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
 | 2026-11-30 | Animals and compost join the first build in a light form. The NGO interface becomes Receiver. |
 | 2026-11-30 | Quantities are stored in kg, and food for people is also shown in meals. Until sources arrive, the idea's time windows and 0.4 kg per meal are used, marked unverified. |
 | 2026-11-30 | Matching: people before animals when vehicles are short, and a receiver that refused a batch is not offered it again *(both proposed)*. |
+| 2026-11-30 | The screens (Phase 4) are built before routing (Phase 3), so the flow can be shown early. |
 
 ## Open questions
 
@@ -127,3 +144,6 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
 5. CO2e: which emission factor, or leave it out?
 6. How long does a receiver have to answer before a match lapses? Proposed: 15 minutes.
 7. Which items marked *(proposed)* in `requirement.md` and `design.md` do we keep?
+8. Should other devices reach the app? It has no login, and `streamlit run` listens on the
+   whole network. Proposed: set `server.address` to `localhost`, unless a phone demo needs the
+   network.

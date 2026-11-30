@@ -13,10 +13,11 @@ from math import asin, cos, radians, sin, sqrt
 import pulp
 
 from intake.shelf_life import PERISHABLE
-from intake.units import IST
+from intake.units import IST, MEAL_KG
 
 SPEED_KMH = 25.0
 SMALLEST_KG = 0.01  # anything smaller is solver rounding
+MIN_OFFER_KG = MEAL_KG / 2  # half a meal: smaller offers are not worth a trip
 RECEIVER_FOR_TIER = {"people": "ngo", "animals": "animal_shelter", "compost": "compost_unit"}
 
 
@@ -132,7 +133,7 @@ def plan_offers(
         (batch, receiver, *found)
         for batch in batches
         for receiver in receivers
-        if min(batch.kg, receiver.kg) >= SMALLEST_KG and batch.deadline > now
+        if min(batch.kg, receiver.kg) >= MIN_OFFER_KG and batch.deadline > now
         if (found := _possible(batch, receiver, vehicles, now))
     ]
     if not arcs:
@@ -185,7 +186,7 @@ def plan_offers(
             problem += goal >= goal.value() - SMALLEST_KG / 10
 
     return [
-        Offer(batch.id, receiver.id, round(amount.value(), 2), leg, arrives)
+        Offer(batch.id, receiver.id, kg, leg, arrives)
         for amount, (batch, receiver, arrives, leg) in zip(amounts, arcs)
-        if amount.value() >= SMALLEST_KG
+        if (kg := round(amount.value(), 2)) >= MIN_OFFER_KG
     ]

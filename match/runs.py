@@ -6,7 +6,7 @@ from collections.abc import Iterable
 from datetime import datetime, timedelta
 
 from intake import shelf_life
-from intake.feed_check import missing_items
+from intake.feed_check import missing_ticks
 from intake.units import IST
 from match.assignment import (
     SMALLEST_KG,
@@ -50,7 +50,8 @@ def _expire_batches(conn, now):
             conn.execute("UPDATE batches SET status = 'expired' WHERE id = ?", (batch["id"],))
 
 
-def _open_batches(conn):
+def open_batches(conn: sqlite3.Connection) -> list[Batch]:
+    """Open batches with the food still free to offer."""
     refused = defaultdict(set)
     for row in conn.execute(
         "SELECT batch_id, receiver_id FROM matches"
@@ -119,6 +120,14 @@ def _pending_loads(conn):
     return loads
 
 
+def refresh(conn: sqlite3.Connection, now: datetime) -> None:
+    """Lapse unanswered offers and expire batches, without offering anything."""
+    now = now.astimezone(IST)
+    with conn:
+        _lapse_old_offers(conn, now)
+        _expire_batches(conn, now)
+
+
 def run_matching(conn: sqlite3.Connection, now: datetime) -> list[Offer]:
     """Lapse unanswered offers, expire old batches, then offer the free food."""
     now = now.astimezone(IST)
@@ -126,7 +135,7 @@ def run_matching(conn: sqlite3.Connection, now: datetime) -> list[Offer]:
         _lapse_old_offers(conn, now)
         _expire_batches(conn, now)
         offers = plan_offers(
-            _open_batches(conn), _receivers(conn, now), _vehicles(conn), now,
+            open_batches(conn), _receivers(conn, now), _vehicles(conn), now,
             _pending_loads(conn),
         )
         conn.executemany(
@@ -142,7 +151,7 @@ def move_down(
 ) -> None:
     """Move an expired batch to a lower tier, once a person has confirmed it.
 
-    `ticked` holds the feed check items the donor confirmed; only animals need them.
+    `ticked` holds what the donor confirmed (see intake.feed_check.required_ticks).
     """
     now = now.astimezone(IST)
     with conn:
@@ -155,8 +164,8 @@ def move_down(
         order = shelf_life.TIERS
         if tier not in order or order.index(tier) <= order.index(batch["tier"]):
             raise ValueError(f"cannot move {batch['tier']} to {tier}")
-        if tier == "animals" and (missing := missing_items(ticked)):
-            raise ValueError("feed check not passed: " + ", ".join(missing))
+        if missing := missing_ticks(tier, ticked):
+            raise ValueError("tick first: " + ", ".join(missing))
         new_deadline = shelf_life.deadline(
             tier, batch["category"], batch["storage"],
             datetime.fromisoformat(batch["cooked_at"]),

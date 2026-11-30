@@ -102,5 +102,14 @@ def test_pending_loads_use_up_vehicle_capacity():
     assert sent(offers) == {(1, 1): 5}
 
 
+def test_an_offer_smaller_than_half_a_meal_is_not_made():
+    assert plan_offers([batch()], [receiver(kg=0.1)], [van()], NOW) == []
+
+
+def test_a_remainder_just_under_half_a_meal_is_not_offered():
+    near, far = receiver(1, kg=10, lon=77.60), receiver(2, lon=77.70)
+    assert sent(plan_offers([batch(kg=10.194)], [near, far], [van()], NOW)) == {(1, 1): 10}
+
+
 def test_travel_time_assumes_25_km_per_hour():
     assert travel_minutes(0, 0, 25 / 111.195, 0) == pytest.approx(60, abs=0.1)
