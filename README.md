@@ -6,8 +6,9 @@ routes and a waste-avoided counter.
 
 ## Status
 
-Design approved. The app opens with the three roles, sample data loads into SQLite and
-matching works in code; no features on screen yet.
+Design approved. The three role screens work on sample data: post surplus, run matching,
+accept, confirm received, and count the waste avoided. Pickup routes and AI intake are not
+built yet.
 
 - Run it: commands in [skill.md](skill.md)
 - What to build: [requirement.md](requirement.md)

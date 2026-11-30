@@ -1,0 +1,120 @@
+"""What people do in the app: post food, answer offers, confirm deliveries, set needs.
+
+Every refusal is a ValueError whose message can be shown on screen.
+"""
+
+import sqlite3
+from collections.abc import Iterable
+from datetime import datetime
+
+from intake import shelf_life
+from intake.feed_check import missing_ticks
+from intake.units import IST, MEAL_KG
+from match.assignment import MIN_OFFER_KG
+from match.runs import refresh
+
+MAX_BATCH_KG = 10_000  # far above any one kitchen; stops typing slips
+NEEDS_PROBLEMS = {
+    "positive_capacity": "capacity must be more than zero",
+    "opens_before_closes": "the opening time must be before the closing time",
+    "only_ngos_limit_diet": "only NGOs can limit the diet",
+}
+
+
+def post_batch(
+    conn: sqlite3.Connection,
+    *,
+    donor_id: int,
+    tier: str,
+    category: str,
+    diet: str,
+    quantity_kg: float,
+    cooked_at: datetime,
+    storage: str,
+    ticked: Iterable[str],
+    now: datetime,
+) -> int:
+    """Save a batch the donor has confirmed, and return its id."""
+    now = now.astimezone(IST)
+    if quantity_kg <= 0:
+        raise ValueError("quantity must be more than zero")
+    if quantity_kg > MAX_BATCH_KG:
+        raise ValueError(f"one batch can hold at most {MAX_BATCH_KG:,} kg")
+    if cooked_at > now:
+        raise ValueError("the cooked time is in the future")
+    deadline = shelf_life.deadline(tier, category, storage, cooked_at)
+    if missing := missing_ticks(tier, ticked):
+        raise ValueError("tick first: " + ", ".join(missing))
+    if deadline <= now:
+        raise ValueError(f"too old for {tier}")
+    with conn:
+        cursor = conn.execute(
+            "INSERT INTO batches (donor_id, tier, category, diet, quantity_kg, cooked_at,"
+            " storage, feed_check, deadline) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (donor_id, tier, category, diet, quantity_kg, cooked_at.isoformat(), storage,
+             int(tier == "animals"), deadline.isoformat()),
+        )
+    return cursor.lastrowid
+
+
+def answer_offer(conn: sqlite3.Connection, match_id: int, accept: bool, now: datetime) -> None:
+    refresh(conn, now)
+    with conn:
+        changed = conn.execute(
+            "UPDATE matches SET status = ? WHERE id = ? AND status = 'offered'",
+            ("accepted" if accept else "rejected", match_id),
+        ).rowcount
+    if not changed:
+        raise ValueError("this offer is no longer waiting for an answer")
+
+
+def confirm_received(
+    conn: sqlite3.Connection, match_id: int, received_kg: float, now: datetime
+) -> None:
+    now = now.astimezone(IST)
+    with conn:
+        match = conn.execute(
+            "SELECT * FROM matches WHERE id = ? AND status = 'accepted'", (match_id,)
+        ).fetchone()
+        if match is None:
+            raise ValueError("only an accepted delivery can be confirmed")
+        if received_kg <= 0:
+            raise ValueError("the received amount must be more than zero")
+        # Meals are rounded on screen, so allow up to half a meal above the offer.
+        if received_kg > match["quantity_kg"] + MEAL_KG / 2:
+            raise ValueError("that is more than was offered")
+        conn.execute(
+            "UPDATE matches SET status = 'received', received_kg = ?, received_at = ?"
+            " WHERE id = ?",
+            (min(received_kg, match["quantity_kg"]), now.isoformat(), match_id),
+        )
+        [left] = conn.execute(
+            "SELECT b.quantity_kg - COALESCE(SUM(m.quantity_kg), 0) FROM batches b"
+            " LEFT JOIN matches m ON m.batch_id = b.id AND m.status = 'received'"
+            " WHERE b.id = ?",
+            (match["batch_id"],),
+        ).fetchone()
+        if left < MIN_OFFER_KG:  # what remains will never be offered
+            conn.execute("UPDATE batches SET status = 'done' WHERE id = ?", (match["batch_id"],))
+
+
+def save_needs(
+    conn: sqlite3.Connection,
+    receiver_id: int,
+    capacity_kg: float,
+    opens: str,
+    closes: str,
+    accepts_diet: str,
+) -> None:
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE receivers SET capacity_kg = ?, opens = ?, closes = ?, accepts_diet = ?"
+                " WHERE id = ?",
+                (capacity_kg, opens, closes, accepts_diet, receiver_id),
+            )
+    except sqlite3.IntegrityError as error:
+        reason = next(
+            (text for rule, text in NEEDS_PROBLEMS.items() if rule in str(error)), str(error)
+        )
+        raise ValueError(reason) from None

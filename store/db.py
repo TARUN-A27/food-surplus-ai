@@ -95,9 +95,14 @@ SCHEMA = (
             "status", ("offered", "accepted", "rejected", "lapsed", "received", "dropped")
         )} DEFAULT 'offered',
         received_kg REAL CONSTRAINT valid_received CHECK (received_kg >= 0),
-        offered_at TEXT NOT NULL
+        offered_at TEXT NOT NULL,
+        received_at TEXT
     ) STRICT""",
 )
+
+# Raise this when the tables change, so an older database is not used by mistake.
+SCHEMA_VERSION = 2
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
 def connect(path: str | Path) -> sqlite3.Connection:
@@ -111,6 +116,21 @@ def create_schema(conn: sqlite3.Connection) -> None:
     """Drop and recreate every table, empty."""
     for statement in SCHEMA:
         conn.execute(statement)
+    conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+
+def open_database(path: Path, now: datetime) -> sqlite3.Connection:
+    """Open the app's database, loading the sample data if the file does not exist."""
+    new = not path.exists()
+    conn = connect(path)
+    if new:
+        seed(conn, DATA_DIR, now)
+    elif conn.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
+        conn.close()
+        raise ValueError(
+            f"{path.name} is from an older version. Rebuild it: uv run python -m store.db"
+        )
+    return conn
 
 
 def _rows(path, columns):
@@ -175,13 +195,12 @@ def seed(conn: sqlite3.Connection, data_dir: Path, now: datetime) -> None:
 
 
 def main() -> None:
-    data_dir = Path(__file__).resolve().parent.parent / "data"
-    with closing(connect(data_dir / "app.db")) as conn:
-        seed(conn, data_dir, datetime.now(IST))
+    with closing(connect(DATA_DIR / "app.db")) as conn:
+        seed(conn, DATA_DIR, datetime.now(IST))
         for table in COLUMNS:
             total = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
             print(f"{table}: {total}")
-    print(f"Loaded {data_dir / 'app.db'}")
+    print(f"Loaded {DATA_DIR / 'app.db'}")
 
 
 if __name__ == "__main__":

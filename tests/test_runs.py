@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from intake.feed_check import FEED_CHECK_ITEMS
+from intake.feed_check import FEED_CHECK_ITEMS, PACKAGING_ITEM
 from intake.shelf_life import deadline
 from intake.units import IST
 from match.runs import move_down, run_matching
@@ -13,6 +13,7 @@ from store.db import connect, create_schema, seed
 
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=IST)
 DATA = Path(__file__).resolve().parent.parent / "data"
+ANIMAL_TICKS = (*FEED_CHECK_ITEMS, PACKAGING_ITEM)
 
 
 def database():
@@ -120,7 +121,7 @@ def test_an_expired_batch_moves_to_animals_after_the_feed_check():
     assert run_matching(conn, NOW) == []
     assert conn.execute("SELECT status FROM batches").fetchone()[0] == "expired"
 
-    move_down(conn, 1, "animals", FEED_CHECK_ITEMS, NOW)
+    move_down(conn, 1, "animals", ANIMAL_TICKS, NOW)
 
     batch = conn.execute("SELECT * FROM batches").fetchone()
     assert (batch["tier"], batch["status"], batch["feed_check"]) == ("animals", "open", 1)
@@ -130,7 +131,7 @@ def test_an_expired_batch_moves_to_animals_after_the_feed_check():
 
 def test_a_batch_that_expired_since_the_last_run_can_move():
     conn = expired_bread()
-    move_down(conn, 1, "compost", [], NOW)
+    move_down(conn, 1, "compost", [PACKAGING_ITEM], NOW)
     assert conn.execute("SELECT tier, status FROM batches").fetchone()[:] == ("compost", "open")
 
 
@@ -142,7 +143,7 @@ def test_accepted_matches_are_dropped_when_the_batch_moves():
         " VALUES (1, 2, 20, 'accepted', ?)",
         ((NOW - timedelta(hours=3)).isoformat(),),
     )
-    move_down(conn, 1, "animals", FEED_CHECK_ITEMS, NOW)
+    move_down(conn, 1, "animals", ANIMAL_TICKS, NOW)
     assert matches(conn) == [(1, 2, 20, "dropped")]
 
 
@@ -161,10 +162,10 @@ def test_a_batch_received_in_full_does_not_expire():
 @pytest.mark.parametrize(
     "hours_old, tier, ticked, reason",
     [
-        (5, "animals", FEED_CHECK_ITEMS[1:], "No onion or garlic"),
-        (5, "people", FEED_CHECK_ITEMS, "cannot move people to people"),
-        (1, "animals", FEED_CHECK_ITEMS, "only an expired batch"),
-        (20, "animals", FEED_CHECK_ITEMS, "too old for animals"),
+        (5, "animals", ANIMAL_TICKS[1:], "No onion or garlic"),
+        (5, "people", ANIMAL_TICKS, "cannot move people to people"),
+        (1, "animals", ANIMAL_TICKS, "only an expired batch"),
+        (20, "animals", ANIMAL_TICKS, "too old for animals"),
     ],
 )
 def test_a_move_that_breaks_a_rule_is_refused(hours_old, tier, ticked, reason):

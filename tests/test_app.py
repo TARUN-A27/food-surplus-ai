@@ -1,5 +1,10 @@
+from datetime import datetime, timedelta
+
 import pytest
 from streamlit.testing.v1 import AppTest
+
+from intake.units import IST
+from store.db import connect, create_schema
 
 TABS = {
     "Supplier": ["Post surplus", "My donations"],
@@ -8,11 +13,171 @@ TABS = {
 }
 
 
-@pytest.mark.parametrize("role", list(TABS))
-def test_role_shows_its_tabs_and_sample_label(role):
-    app = AppTest.from_file("../app.py").run()
-    app.sidebar.radio[0].set_value(role).run()
+@pytest.fixture
+def database(tmp_path, monkeypatch):
+    """One donor, one NGO open all day and one insulated van, in a temporary database."""
+    path = tmp_path / "app.db"
+    conn = connect(path)
+    create_schema(conn)
+    conn.execute("INSERT INTO donors VALUES (1, 'Sample Donor 1', 12.97, 77.59)")
+    conn.execute(
+        "INSERT INTO receivers VALUES (1, 'Sample Shelter 1', 'ngo', 12.97, 77.60, 100,"
+        " '00:00', '23:59', 'any')"
+    )
+    conn.execute("INSERT INTO vehicles VALUES (1, 'Sample Van 1', 500, 1, 'food', 12.97, 77.59)")
+    conn.commit()
+    conn.close()
+    monkeypatch.setenv("FOOD_DB", str(path))
+    return path
 
+
+def saved(path, sql):
+    conn = connect(path)
+    try:
+        return conn.execute(sql).fetchone()
+    finally:
+        conn.close()
+
+
+def start(role):
+    app = AppTest.from_file("../app.py", default_timeout=30).run()
+    return switch(app, role)
+
+
+def switch(app, role):
+    app.sidebar.radio(key="role").set_value(role).run()
     assert not app.exception
+    return app
+
+
+@pytest.mark.parametrize("role", list(TABS))
+def test_role_shows_its_tabs_and_sample_label(role, database):
+    app = start(role)
+
     assert [tab.label for tab in app.tabs] == TABS[role]
     assert "Sample data (synthetic)" in [c.value for c in app.sidebar.caption]
+
+
+def test_posting_without_the_safety_tick_names_it(database):
+    app = start("Supplier")
+    app.number_input(key="quantity_people").set_value(20.0)
+    app.button(key="confirm_batch").click().run()
+
+    assert any("untouched and safe" in error.value for error in app.error)
+    assert saved(database, "SELECT COUNT(*) FROM batches")[0] == 0
+
+
+def test_a_cooked_time_later_than_now_means_yesterday(database):
+    app = start("Supplier")
+    app.radio(key="tier").set_value("compost").run()
+    later = (datetime.now(IST) + timedelta(hours=1)).time().replace(second=0, microsecond=0)
+    app.selectbox(key="category_compost").set_value("scraps")
+    app.number_input(key="quantity_compost").set_value(5.0)
+    app.time_input(key="cooked").set_value(later)
+    app.checkbox(key="tick_compost_0").check()
+    app.button(key="confirm_batch").click().run()
+
+    assert not app.error
+    cooked = datetime.fromisoformat(saved(database, "SELECT cooked_at FROM batches")[0])
+    assert timedelta(hours=22) < datetime.now(IST) - cooked < timedelta(hours=24)
+
+
+def test_a_long_history_is_cut_to_twenty_without_hiding_a_live_batch(database):
+    conn = connect(database)
+    now = datetime.now(IST)
+    with conn:
+        for status, deadline in [("open", now + timedelta(hours=2))] + [("done", now)] * 25:
+            conn.execute(
+                "INSERT INTO batches (donor_id, tier, category, diet, quantity_kg, cooked_at,"
+                " storage, feed_check, deadline, status)"
+                " VALUES (1, 'people', 'bread', 'veg', 5, ?, 'room', 0, ?, ?)",
+                (now.isoformat(), deadline.isoformat(), status),
+            )
+    conn.close()
+    captions = [c.value for c in start("Supplier").caption]
+
+    assert "Showing 20 of 26 batches, open ones first." in captions
+    assert "Pickup time: not planned yet." in captions
+
+
+def add_match(conn, kg, offered_kg, status="offered"):
+    """One open batch of bread for people, with one match to the only receiver."""
+    now = datetime.now(IST)
+    batch_id = conn.execute(
+        "INSERT INTO batches (donor_id, tier, category, diet, quantity_kg, cooked_at,"
+        " storage, feed_check, deadline)"
+        " VALUES (1, 'people', 'bread', 'veg', ?, ?, 'room', 0, ?)",
+        (kg, now.isoformat(), (now + timedelta(hours=2)).isoformat()),
+    ).lastrowid
+    conn.execute(
+        "INSERT INTO matches (batch_id, receiver_id, quantity_kg, status, offered_at)"
+        " VALUES (?, 1, ?, ?, ?)",
+        (batch_id, offered_kg, status, now.isoformat()),
+    )
+
+
+@pytest.mark.parametrize("role, other_party", [("Supplier", "receivers"), ("Receiver", "donors")])
+def test_a_name_with_markdown_and_links_is_shown_as_typed(role, other_party, database):
+    name = "**Bold** ![x](https://example.com/p.png)"
+    conn = connect(database)
+    with conn:
+        conn.execute(f"UPDATE {other_party} SET name = ?", (name,))
+        add_match(conn, 8, 8)
+    conn.close()
+    app = start(role)
+
+    assert any(name in block.value for block in app.text)
+    assert not any("example.com" in block.value for block in (*app.markdown, *app.caption))
+
+
+def test_a_sliver_too_small_to_offer_is_not_listed_as_waiting(database):
+    conn = connect(database)
+    with conn:
+        add_match(conn, 10.1, 10, "accepted")
+    conn.close()
+    app = start("Coordinator")
+
+    assert "Everything open has been offered." in [c.value for c in app.caption]
+
+
+def test_the_coordinator_sees_status_and_deadline_first(database):
+    conn = connect(database)
+    with conn:
+        add_match(conn, 8, 8)
+    conn.close()
+    [offers] = [f.value for f in start("Coordinator").dataframe if "Status" in f.value.columns]
+
+    assert list(offers.columns[:2]) == ["Status", "Deliver by"]
+
+
+@pytest.mark.parametrize("role", ["Supplier", "Receiver"])
+def test_an_empty_database_says_how_to_load_data(role, tmp_path, monkeypatch):
+    conn = connect(tmp_path / "empty.db")
+    create_schema(conn)
+    conn.commit()
+    conn.close()
+    monkeypatch.setenv("FOOD_DB", str(tmp_path / "empty.db"))
+    app = start(role)
+
+    assert any("python -m store.db" in info.value for info in app.info)
+
+
+def test_one_batch_goes_from_post_to_receipt_and_the_counter_moves(database):
+    app = start("Supplier")
+    app.number_input(key="quantity_people").set_value(20)
+    app.checkbox(key="tick_people_0").check()
+    app.button(key="confirm_batch").click().run()
+    assert app.success
+
+    switch(app, "Coordinator").button(key="run_matching").click().run()
+    assert saved(database, "SELECT status, quantity_kg FROM matches")[:] == ("offered", 8.0)
+
+    switch(app, "Receiver").button(key="accept_1").click().run()
+    meals = app.number_input(key="received_1").value
+    assert (meals, type(meals)) == (20, int)  # whole meals, not 20.00
+    app.button(key="confirm_1").click().run()
+    assert not app.exception
+    assert saved(database, "SELECT status FROM batches")[0] == "done"
+
+    switch(app, "Coordinator")
+    assert any("8 kg" in block.value for block in app.markdown)
