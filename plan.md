@@ -23,7 +23,7 @@ loading are unverified placeholders (open question 1).
 | 3 | Routing (OR-Tools) | done |
 | 4 | Three interfaces and waste counter | done |
 | 5 | AI-2: text intake | built, hand scoring open |
-| 6 | AI-1: photo recognition | done: 82% category top-1 on a held-out half (28 public photos) after tuning |
+| 6 | AI-1: photo recognition | done: 92% category top-1 on 74 never-seen public photos; diet is weak (80%), size unmeasured |
 
 After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 and 3.
 
@@ -139,9 +139,10 @@ Known gaps from the Phase 5 review:
 
 ## Phase 6: AI-1 photo recognition
 
-- [x] Suggestion logic (`intake/photo_classifier.py`): phrases for each category and diet,
-  a confidence from the scores, and a review flag below 0.75 (tuned, see below). Tested with a
-  stand-in scorer.
+- [x] Suggestion logic (`intake/photo_classifier.py`): phrases for the category, the diet, a rough
+  size and "is it food", all scored in one model call. A confidence under 0.75 asks for a check
+  (tuned, see below); a photo under 0.5 for "food" fills nothing and says it does not look like
+  food. Tested with a stand-in scorer.
 - [x] The CLIP scorer (`intake/clip_scorer.py`): `openai/clip-vit-base-patch32`, in the optional
   `photo` extra (`uv sync --extra photo`). The first call downloads the model (about 600 MB).
   It turns a phone photo upright from its rotation tag. Scored on 60 food photos, below. Its
@@ -149,7 +150,8 @@ Known gaps from the Phase 5 review:
 - [x] Photo upload on Post surplus (`ui/supplier.py`): fills only empty fields it is sure
   about (0.75 or more, the same line that shows the "Not sure" warning), never veg, so it never
   replaces a typed message or the person's choice. It shows the confidence, and a low one
-  asks the person to check. It never picks the tier. A scraps photo is offered on the Compost
+  asks the person to check. A photo that does not look like food fills nothing and says so. It
+  never picks the tier. A scraps photo is offered on the Compost
   tier. Without the `photo` extra it says how to turn it on. Uploads are capped at 20 MB
   (`.streamlit/config.toml`). Tried in the running app with the real model after the merge of
   Phase 3, 5 and 6 (drawn cards, not food): a photo alone filled a sure category and left an
@@ -157,20 +159,30 @@ Known gaps from the Phase 5 review:
   category, diet and amount alone. The first photo took up to 2 minutes while the model loaded,
   the next under 15 s.
 - [x] Rough size from the photo (FR-28): small, medium or large, as a kg range (0.4 to 3, 2 to
-  30, 20 and up; placeholders). A typed quantity outside it warns under the quantity box,
-  names the range in kg (and meals for people) and asks the supplier to check; they can
-  still post. A size guess under 0.6 confidence says nothing. Its accuracy is unmeasured: CLIP
-  has no sense of scale, so it needs the labelled photos too.
-- [x] The accuracy script (`intake/measure_photos.py`): scores the photos listed in
-  `data/photos/labels.csv` (columns `file,category,diet` and an optional `kg`) and prints the
-  category top-1 accuracy, diet accuracy, how many wrong answers were not flagged for review,
-  the mix-ups and the size check. Run: `uv run --extra photo python -m intake.measure_photos`;
-  add `--split tune` or `--split test` to score one half (see the next items).
-- [x] 60 labelled food photos in `data/photos/` (git-ignored) and the measured result below.
-  They are public photos from Wikimedia Commons (CC BY-SA, CC BY, CC0 or public domain; authors
-  and links in `data/photos/SOURCES.csv`, needed if any is ever shown). 98 were found by search
-  and every one was checked by eye for the right food and no people; 60 were kept. Claude set
-  the labels (from the search, corrected by eye); no team member has checked them yet.
+  30, 20 and up; placeholders). A typed quantity outside it warns under the quantity box: it
+  names the range in kg (and meals for people) and asks for a different photo or a check, but
+  never says what quantity to enter; the supplier can still post. A size guess under 0.6
+  confidence says nothing. **Not measured, and not measurable with these photos:** CLIP has no
+  sense of scale, and none of the public photos has a known weight. The weights in Commons
+  titles turned out to be tins, graphs, recipes and a 5 kg iron weight. To measure it: weigh 30
+  or more portions, photograph each, put the weight in the `kg` column of a `labels.csv` and run
+  the script, which reports how often the true weight falls inside the guessed range.
+- [x] The accuracy script (`intake/measure_photos.py`): scores the photos listed in a
+  `labels.csv` (columns `file,category,diet` and an optional `kg`; a category of `not_food`
+  scores the not-food check) and prints the category top-1 accuracy, diet accuracy, how many
+  wrong answers were not flagged for review, the mix-ups, the not-food check and the size check.
+  Run: `uv run --extra photo python -m intake.measure_photos [labels.csv]`; add `--split tune`
+  or `--split test` to score one half (see the next items).
+- [x] Labelled photos, all public (Wikimedia Commons: CC BY-SA, CC BY, CC0 or public domain;
+  authors and links in each folder's `SOURCES.csv`, needed if any is ever shown) and git-ignored
+  in `data/photos*/`: 60 food photos and 31 not-food photos in `data/photos/`, and 74 fresh
+  food photos in `data/photos_fresh/` that nothing was tuned on. Every photo found was checked
+  by eye for the right food and no people (kept 60 of 98, 31 of 40 and 74 of 125). Claude set
+  the labels. A second look at the riskiest 31 at a larger size found one wrong, a leftover plate
+  with a sausage, now non-veg; that moved one photo between the halves, so the halves are now 33
+  and 27. A team member can check every label in a few minutes: `uv run python -m
+  intake.review_labels` writes `data/photos/review.html` with each photo, its label as dropdowns
+  and a button that saves a corrected `labels.csv`. Nobody on the team has done that yet.
 - [x] Tune the phrases and the review line without grading on the photos used to tune. The photos
   are split in half by `--split`: within each category and diet, sorted by file name, the first
   half tunes and the rest tests (32 and 28 photos). The baseline on the test half was taken
@@ -181,6 +193,37 @@ Known gaps from the Phase 5 review:
   half's 4 wrong answers, to 0.75, the lowest line leaving at most 1 undetected. The test half
   was then scored once. I had already seen the whole set's errors from the first run, so treat
   the gain as slightly optimistic.
+
+**Headline: 74 never-seen food photos (2026-11-30), scored once with the tuned setup:**
+
+| | |
+|---|---|
+| Category top-1 accuracy | 68 of 74 (92%) |
+| Diet accuracy | 59 of 74 (80%) |
+| Flagged for review | 25 of 74 (34%) |
+| Wrong and not flagged | 11 of 74 (15%) |
+| Food wrongly called not food | 0 of 74 |
+
+By category: bread 8 of 9, cooked_meal 14 of 15, cut_fruit 13 of 13, gravy_dairy 17 of 17,
+produce 10 of 13, scraps 6 of 7. Category is the solid part. **Diet is not.** Of the 17 non-veg
+dishes, 12 were called veg, and 7 of those were not flagged (chicken fried rice at 98% veg,
+mutton biryani at 94%); veg dishes were right 54 of 57. A photo model cannot see small pieces
+of meat, so a "veg" guess from a photo means little. The app never fills veg and only shows it
+as a guess, so the harm is a misleading "maybe Veg". One fix was tried: Indian-food wording for
+the diet phrases, chosen on the old 60 photos (it found 12 of 13 non-veg there). On the 74 it
+found 9 of 17 non-veg, up from 5, but wrongly called 12 more veg dishes non-veg, so diet fell
+from 59 to 51 right. Not adopted.
+
+**The not-food check** (phrases and the 0.5 line picked on the tune half: 33 food and 16
+not-food photos, where 14 of 16 were caught and no food refused; no variant beat it by 2
+photos). On the held-out half it caught 7 of 15 not-food photos (47%) and refused 0 of 27 food
+photos; on the 74 fresh photos it refused 0. It catches animals, scenes and crowds but misses
+objects: a laptop, bottles, a stack of books and a nebula scored 60 to 98% food. The tune half
+held mostly the easy animals and scenes, so its 88% overstated it. In 134 food photos it has
+never refused real food, so where it fires it only adds a warning.
+
+Older results, kept for the record. The two tables below were measured before the second look
+fixed a label (the halves were then 32 and 28), so they are left as they were.
 
 **Result on the held-out half (28 photos, 2026-11-30):**
 
@@ -231,18 +274,17 @@ do not exercise that fix; a unit test does. The photo form was also tried with t
 not a stand-in (see the upload item).
 
 Still open, none of it blocking:
-- A team member has to check the photo labels: the plan asks for hand-labelled photos, and
-  Claude set these. A few real donor photos (kept outside OneDrive) would also say how far the
-  public-photo numbers carry over.
-- The tuned setup is measured on 28 photos, not the "about 50" the criterion names; the 80% on
-  all 60 is for the first phrases.
-- No "not food" answer: the model must pick one of the phrases, so a plain orange square scored
-  0.71 for category and 0.75 for diet with the first phrases. Not re-checked with the new ones.
-- The size ranges (0.4 to 3, 2 to 30, 20 and up kg) are still placeholders: the photos have no
-  true kg, so they are not measured.
+- A team member should check the photo labels with the review page, and a few real donor
+  photos (kept outside OneDrive) would say how far the public-photo numbers carry over.
+- The size ranges are unmeasured. The protocol is in the size item: weigh and photograph
+  portions.
+- The diet guess is weak for non-veg food (above). Decide whether to keep showing a photo's
+  "maybe Veg" at all, since veg is what the model says for most dishes.
+- The not-food check misses about half of non-food objects (above). A plain orange square
+  scored 0.71 for category with the first phrases and was not re-checked.
 
-Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured: met on a
-held-out half, above, with the limits listed.
+Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured: met, 92% on
+74 never-seen photos, with the limits listed.
 
 ## Stretch
 

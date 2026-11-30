@@ -98,6 +98,9 @@ def _photo():
     if isinstance(result, str):
         st.error(result)
         return None, False
+    if not result.looks_like_food:  # nothing it guessed about a non-food photo is worth showing
+        st.warning("This does not look like food. Upload a photo of the food, or fill in the form yourself.")
+        return None, False
     st.markdown(f"**Photo guess:** {CATEGORY_LABELS[result.category]}, {DIET_LABELS[result.diet]}")
     st.caption(
         f"Confidence: category {result.category_confidence:.0%}, diet {result.diet_confidence:.0%}."
@@ -127,9 +130,11 @@ def _check_size(suggestion, amount, in_meals):
         return
     typed = f"{amount:g} meals ({kilograms(kg)})" if in_meals else kilograms(kg)
     fits = _kg_range(low, high, in_meals)
-    # The size guess is untested: ask the person to look, never tell them what to enter.
+    # The size guess cannot be measured (plan.md): show its range and ask for another photo or a
+    # check, but never tell the person what quantity to enter.
     st.warning(
-        f"The photo suggests about {fits}, but you entered {typed}. Please check the quantity."
+        f"The photo suggests about {fits}, but you entered {typed}."
+        " Upload a different photo, or check the quantity."
     )
 
 

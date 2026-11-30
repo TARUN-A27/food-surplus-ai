@@ -316,7 +316,8 @@ def test_a_quantity_far_from_the_photos_size_warns_with_a_range_but_can_still_be
     [warning] = [w.value for w in app.warning]
     assert "you entered 200 meals (80 kg)" in warning
     assert "0.4 to 3 kg (1 to 8 meals)" in warning
-    assert warning.endswith("Please check the quantity.")  # it never says what to change it to
+    # It asks for another photo, and shows the photo's range but never tells them what to enter.
+    assert warning.endswith("Upload a different photo, or check the quantity.")
 
     app.radio(key="diet").set_value("veg")  # a photo never fills veg
     app.checkbox(key="tick_people_0").check()
@@ -332,7 +333,8 @@ def test_too_little_for_a_large_photo_is_named_in_kg(database, photo):
     app.number_input(key="quantity_compost_kg").set_value(5.0).run()
 
     assert [w.value for w in app.warning] == [
-        "The photo suggests about 20 kg or more, but you entered 5 kg. Please check the quantity."
+        "The photo suggests about 20 kg or more, but you entered 5 kg."
+        " Upload a different photo, or check the quantity."
     ]
 
 
@@ -382,7 +384,8 @@ def test_a_kg_quantity_is_checked_against_the_photo_in_kg(database, photo):
     app.number_input(key="quantity_people_kg").set_value(80.0).run()
 
     assert [w.value for w in app.warning] == [
-        "The photo suggests about 0.4 to 3 kg, but you entered 80 kg. Please check the quantity."
+        "The photo suggests about 0.4 to 3 kg, but you entered 80 kg."
+        " Upload a different photo, or check the quantity."
     ]
 
 
@@ -565,3 +568,13 @@ def test_the_chosen_unit_survives_switching_tier_and_back(database):
     app.radio(key="tier").set_value("people").run()
 
     assert app.radio(key="unit").value == "kg"
+
+
+def test_a_photo_that_is_not_food_fills_nothing_and_says_so(database, photo):
+    photo(favouring("bread", "non_veg", food=False))
+    app = start("Supplier")
+
+    assert any("does not look like food" in w.value for w in app.warning)
+    assert app.selectbox(key="category_people").value is None
+    assert app.radio(key="diet").value is None
+    assert not any("Photo guess" in block.value for block in app.markdown)

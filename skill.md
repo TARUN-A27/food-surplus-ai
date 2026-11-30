@@ -14,6 +14,8 @@ uv run streamlit run app.py              # app
 uv run python -m intake.score_messages   # score text intake on the sample messages
 uv sync --extra photo                    # photo suggestions: PyTorch, then a model on first use
 uv run --extra photo python -m intake.measure_photos   # score data/photos/labels.csv
+uv run --extra photo python -m intake.measure_photos --split test   # one half: tune on tune, report test
+uv run python -m intake.review_labels    # data/photos/review.html: check the labels by eye, save fixes
 ```
 
 Plain `uv sync` removes the photo packages again.

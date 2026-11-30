@@ -34,6 +34,7 @@ from intake.photo_classifier import (
 )
 
 TARGET = 50  # plan.md: about 50 hand-labelled photos
+NOT_FOOD = "not_food"  # a category for photos that are not food, to score the not-food check
 DEFAULT_LABELS = "data/photos/labels.csv"
 
 
@@ -51,6 +52,8 @@ def _photo(folder: Path, row: dict) -> Photo:
     )
     if not (folder / name).is_file():
         raise ValueError(f"no photo at {name}")
+    if category == NOT_FOOD:  # a photo that should be refused: it has no diet or kg
+        return Photo(folder / name, NOT_FOOD, "", None)
     if category not in CATEGORY_PHRASES:
         raise ValueError(f"unknown category '{category}'")
     if diet not in DIET_PHRASES:
@@ -111,9 +114,7 @@ def _share(count: int, total: int) -> str:
     return f"{count} of {total} ({count / total:.0%})"
 
 
-def report(scored: list[tuple[Photo, Suggestion]], unreadable: list[str]) -> str:
-    if not scored:
-        return "No photo could be scored.\n" + "\n".join(unreadable)
+def _food_lines(scored: list[tuple[Photo, Suggestion]]) -> list[str]:
     n = len(scored)
     right_category = [photo.category == guess.category for photo, guess in scored]
     right_diet = [photo.diet == guess.diet for photo, guess in scored]
@@ -122,11 +123,7 @@ def report(scored: list[tuple[Photo, Suggestion]], unreadable: list[str]) -> str
         not (category and diet) and not review
         for category, diet, review in zip(right_category, right_diet, flagged)
     ]
-    lines = [f"Photos scored: {n}" + (f", {len(unreadable)} unreadable" if unreadable else "")]
-    lines += [f"  {problem}" for problem in unreadable]
-    if n < TARGET:
-        lines.append(f"Fewer than the {TARGET} photos the plan asks for, so read these as rough.")
-    lines += [
+    lines = [
         f"Category top-1 accuracy: {_share(sum(right_category), n)}",
         f"Diet accuracy: {_share(sum(right_diet), n)}",
         f"Flagged for review (confidence under {REVIEW_BELOW:.0%}): {_share(sum(flagged), n)}",
@@ -168,6 +165,31 @@ def report(scored: list[tuple[Photo, Suggestion]], unreadable: list[str]) -> str
         )
     else:
         lines.append("Size: no photo has a kg, so the size ranges are not scored.")
+    return lines
+
+
+def report(everything: list[tuple[Photo, Suggestion]], unreadable: list[str]) -> str:
+    if not everything:
+        return "No photo could be scored.\n" + "\n".join(unreadable)
+    food = [(p, g) for p, g in everything if p.category != NOT_FOOD]
+    not_food = [(p, g) for p, g in everything if p.category == NOT_FOOD]
+    lines = [f"Photos scored: {len(everything)}" + (f", {len(unreadable)} unreadable" if unreadable else "")]
+    lines += [f"  {problem}" for problem in unreadable]
+    if len(food) < TARGET:
+        lines.append(f"Fewer than the {TARGET} food photos the plan asks for, so read these as rough.")
+    if food:
+        lines += _food_lines(food)
+        false_alarms = [(p, g) for p, g in food if not g.looks_like_food]
+        lines.append(f"Food photos wrongly called not food: {_share(len(false_alarms), len(food))}")
+        lines += [f"  {p.file.name} ({g.food_confidence:.0%} food)" for p, g in false_alarms]
+    if not_food:
+        caught = [(p, g) for p, g in not_food if not g.looks_like_food]
+        lines.append(f"Not food caught: {_share(len(caught), len(not_food))}")
+        lines += [
+            f"  missed {p.file.name} ({g.food_confidence:.0%} food)"
+            for p, g in not_food
+            if g.looks_like_food
+        ]
     return "\n".join(lines)
 
 

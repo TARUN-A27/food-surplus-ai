@@ -40,6 +40,13 @@ SIZE_PHRASES = {
     "large": "a photo of a big pot, a heap or many trays of food",
 }
 SIZE_KG = {"small": (0.4, 3), "medium": (2, 30), "large": (20, math.inf)}
+# Is it food at all? Both sides are described, since CLIP ignores "not". A photo below FOOD_ABOVE
+# fills nothing and says so. Placeholders until scored on non-food photos (plan.md, Phase 6).
+FOOD_PHRASES = {
+    "food": "a photo of a dish, a meal or food",
+    "not_food": "a photo of a person, an animal, a building, a vehicle, an object or scenery",
+}
+FOOD_ABOVE = 0.5
 # One line for "sure": under it a photo fills nothing and asks for a check, over it it fills the
 # form (never veg) and does not. 0.6 caught none of the tune half's errors; 0.75 caught most.
 REVIEW_BELOW = 0.75
@@ -56,22 +63,29 @@ class Suggestion:
     category_confidence: float
     diet_confidence: float
     size_confidence: float
+    food_confidence: float = 1.0  # the chance the photo is food at all
+
+    @property
+    def looks_like_food(self) -> bool:
+        return self.food_confidence >= FOOD_ABOVE
 
     @property
     def needs_review(self) -> bool:
+        if not self.looks_like_food:
+            return True
         return min(self.category_confidence, self.diet_confidence) < REVIEW_BELOW
 
     @property
     def category_detail(self) -> Detail:
         """Filled into the form only when sure; otherwise a guess to show."""
-        if self.category_confidence >= REVIEW_BELOW:
+        if self.looks_like_food and self.category_confidence >= REVIEW_BELOW:
             return Detail(self.category)
         return Detail(guess=self.category)
 
     @property
     def diet_detail(self) -> Detail:
         """Only non-veg is ever filled, and only when sure: veg is always the person's choice."""
-        if self.diet == "non_veg" and self.diet_confidence >= REVIEW_BELOW:
+        if self.looks_like_food and self.diet == "non_veg" and self.diet_confidence >= REVIEW_BELOW:
             return Detail(self.diet)
         return Detail(guess=self.diet)
 
@@ -80,19 +94,27 @@ class Suggestion:
         return SIZE_KG[self.size]
 
 
-def _pick(image: bytes, scorer: Scorer, phrases: dict[str, str]) -> tuple[str, float]:
-    scores = scorer(image, list(phrases.values()))
-    if len(scores) != len(phrases):
-        raise ValueError(f"expected {len(phrases)} scores, got {len(scores)}")
+def _pick(scores: list[float], names: list[str]) -> tuple[str, float]:
     top = max(scores)
     odds = [math.exp(score - top) for score in scores]  # softmax, shifted so it cannot overflow
-    return list(phrases)[scores.index(top)], 1 / sum(odds)
+    return names[scores.index(top)], 1 / sum(odds)
 
 
 def suggest(image: bytes, scorer: Scorer) -> Suggestion:
-    category, category_confidence = _pick(image, scorer, CATEGORY_PHRASES)
-    diet, diet_confidence = _pick(image, scorer, DIET_PHRASES)
-    size, size_confidence = _pick(image, scorer, SIZE_PHRASES)
+    questions = (CATEGORY_PHRASES, DIET_PHRASES, SIZE_PHRASES, FOOD_PHRASES)
+    # One model call for every question: CLIP scores each phrase on its own, so the answers
+    # are the same as asking one question at a time, and the photo is read only once.
+    phrases = [phrase for question in questions for phrase in question.values()]
+    scores = scorer(image, phrases)
+    if len(scores) != len(phrases):
+        raise ValueError(f"expected {len(phrases)} scores, got {len(scores)}")
+    picks, start = [], 0
+    for question in questions:
+        picks.append(_pick(scores[start : start + len(question)], list(question)))
+        start += len(question)
+    (category, category_confidence), (diet, diet_confidence), (size, size_confidence), food = picks
+    food_confidence = food[1] if food[0] == "food" else 1 - food[1]
     return Suggestion(
-        category, diet, size, category_confidence, diet_confidence, size_confidence
+        category, diet, size, category_confidence, diet_confidence, size_confidence,
+        food_confidence,
     )

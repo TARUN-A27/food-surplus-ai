@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from intake.measure_photos import Photo, load_labels, measure, report, select
-from intake.photo_classifier import CATEGORY_PHRASES, DIET_PHRASES, SIZE_PHRASES
+from intake.photo_classifier import CATEGORY_PHRASES, DIET_PHRASES, FOOD_PHRASES, SIZE_PHRASES
 
 
 def reads_the_file(image, phrases):
@@ -12,8 +12,12 @@ def reads_the_file(image, phrases):
         raise ValueError("that file is not a readable photo")
     if image == b"unsure":
         return [0.0] * len(phrases)
+    if image == b"notfood":
+        return [10.0 if p == FOOD_PHRASES["not_food"] else 0.0 for p in phrases]
     category, diet, size = image.decode().split()
-    favoured = {CATEGORY_PHRASES[category], DIET_PHRASES[diet], SIZE_PHRASES[size]}
+    favoured = {
+        CATEGORY_PHRASES[category], DIET_PHRASES[diet], SIZE_PHRASES[size], FOOD_PHRASES["food"]
+    }
     return [10.0 if p in favoured else 0.0 for p in phrases]
 
 
@@ -50,7 +54,7 @@ def test_the_report_gives_the_measured_numbers(labels):
     assert "cooked_meal -> gravy_dairy: 1" in text
     assert "b.jpg: category cooked_meal -> gravy_dairy (100%)" in text
     assert "fits the guessed range for 1 of 2 photos" in text
-    assert "Fewer than the 50 photos the plan asks for" in text
+    assert "Fewer than the 50 food photos the plan asks for" in text
 
 
 def test_an_unreadable_photo_is_reported_and_the_rest_are_scored(labels):
@@ -98,3 +102,28 @@ def test_the_two_halves_split_every_category_and_diet_without_overlap():
 
     assert [p.file.name for p in tune] == ["01.jpg", "02.jpg", "03.jpg", "06.jpg", "07.jpg"]
     assert [p.file.name for p in test] == ["04.jpg", "05.jpg", "08.jpg"]
+
+
+def test_the_report_scores_the_not_food_check_apart_from_the_food_accuracy(tmp_path):
+    photos = {
+        "a.jpg": b"bread veg small",  # food, called food
+        "f.jpg": b"notfood",  # food, wrongly called not food
+        "n1.jpg": b"notfood",  # not food, caught
+        "n2.jpg": b"bread veg small",  # not food, missed
+    }
+    for name, content in photos.items():
+        (tmp_path / name).write_bytes(content)
+    path = tmp_path / "labels.csv"
+    path.write_text(
+        "file,category,diet,kg\n"
+        "a.jpg,bread,veg,\n"
+        "f.jpg,bread,veg,\n"
+        "n1.jpg,not_food,,\n"
+        "n2.jpg,not_food,,\n"
+    )
+    text = report(*measure(load_labels(path), reads_the_file))
+
+    assert "Photos scored: 4" in text
+    assert "Category top-1 accuracy: 1 of 2 (50%)" in text  # only the two food photos count here
+    assert "Not food caught: 1 of 2 (50%)" in text
+    assert "Food photos wrongly called not food: 1 of 2 (50%)" in text
