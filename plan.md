@@ -1,4 +1,4 @@
-# Food Surplus AI: plan
+# sur⁺: plan
 
 Status, phases and open decisions. What to build: [requirement.md](requirement.md). Reasoning
 and architecture: the
@@ -7,7 +7,8 @@ Last updated: 2026-11-30.
 
 ## Current focus
 
-Phases 0 to 6 are built: a batch goes from a supplier's post (typed by hand, or filled from a
+The screens are redrawn in the monochrome Ledger look and the app is named sur⁺ (branch
+`feat/ledger-redesign`, see Redesign below). Phases 0 to 6 are built: a batch goes from a supplier's post (typed by hand, or filled from a
 message or a photo) through matching, acceptance and pickup routes to a receiver's receipt,
 and the waste counter moves. Next: the team reviews and merges the open pull requests, scores
 text intake on real messages, and checks the photo labels before measuring the accuracy
@@ -267,6 +268,28 @@ Still open, none of it blocking:
 Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured: not yet.
 No team member has checked the labels, and the tuned score is on 28 photos.
 
+## Redesign: the Ledger look
+
+Asked for on 2026-11-30: easy to use, simple, attractive, one colour. Mock-ups approved the
+same day. [Design doc](docs/superpowers/specs/2026-11-30-ledger-redesign-design.md) and
+[plan](docs/superpowers/plans/2026-11-30-ledger-redesign.md). No rule, matching, routing,
+intake or database change.
+
+- [x] Greyscale theme, a top bar in place of the sidebar, and the name sur⁺
+- [x] Post surplus in three steps
+- [x] Donation, offer, route and impact cards
+- [x] Checked in a browser at 1280 and 375 px with long names, 10,000 kg amounts, empty data and
+  1,000 batches; phone behaviour, touch size, motion and keyboard focus
+- [ ] Try it on a real phone
+- [ ] Commit, and a pull request for review
+
+Known gaps from the redesign checks, none of which breaks a rule:
+
+- A receiver's capacity has no upper limit: 1,000,000 kg saves, shown as 2,500,000 meals.
+- Incoming food draws every offer: 200 offers make a very long page.
+- A long name is cut short in the top bar's picker and in table cells (whole when opened).
+- Dropdown list rows are 40 px high, under the 44 px touch size.
+
 ## Stretch
 
 - Batch passport: QR code, handoff timestamps, arrival photo check
@@ -294,6 +317,8 @@ No team member has checked the labels, and the tuned score is on 28 photos.
 | 2026-11-30 | Category and veg or non-veg start empty. Veg is never filled, only offered as a guess, and the cooked time is never filled. |
 | 2026-11-30 | A batch for people can be typed in meals or kg (meals is the default); animals and compost are kg only, because a meal is not defined for them. Stored in kg either way. A typed message fills both units. |
 | 2026-11-30 | The app listens on localhost only (`.streamlit/config.toml`): it has no login and now takes photo uploads. A phone demo needs `--server.address 0.0.0.0`. |
+| 2026-11-30 | The app is named sur⁺. The folder, repository and package names stay. |
+| 2026-11-30 | The screens use the Ledger look (black, white and grey), restyled inside Streamlit rather than rebuilt as a web front end. |
 
 ## Open questions
 

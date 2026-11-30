@@ -2,10 +2,45 @@
 address = "localhost"  # no login and a photo upload: only this computer may reach the app. A phone demo needs --server.address 0.0.0.0
 maxUploadSize = 20  # MB. A phone photo is a few MB; the default of 200 is far more than a food photo needs.
 
+[client]
+toolbarMode = "minimal"  # no Deploy button on the screens
+
+# The Ledger look (design.md): black, white and grey. Streamlit's status colours are greys, so
+# badges and alerts follow; their icons and words carry the meaning.
 [theme]
 base = "light"
-primaryColor = "#1D4ED8"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F3F5F7"
-textColor = "#14202B"
-font = "Atkinson Hyperlegible:https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap, sans-serif"
+primaryColor = "#111111"
+backgroundColor = "#FAFAFA"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#111111"
+linkColor = "#111111"
+borderColor = "#8A8F94"  # input borders at 3:1; cards are lightened in ui/style.py
+baseRadius = "10px"
+buttonRadius = "10px"
+paddingTop = "1rem"
+headingFontSizes = ["1.875rem", "1.875rem", "1.125rem", "1rem", "1rem", "1rem"]
+font = "Atkinson Hyperlegible Next:https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700&display=swap, sans-serif"
+dataframeBorderColor = "#E4E4E4"
+dataframeHeaderBackgroundColor = "#FFFFFF"
+
+redColor = "#111111"
+redBackgroundColor = "#111111"
+redTextColor = "#FFFFFF"
+orangeColor = "#3D3D3D"
+orangeBackgroundColor = "#D4D4D4"
+orangeTextColor = "#111111"
+yellowColor = "#3D3D3D"
+yellowBackgroundColor = "#E4E4E4"
+yellowTextColor = "#111111"
+greenColor = "#111111"
+greenBackgroundColor = "#EFEFEF"
+greenTextColor = "#111111"
+blueColor = "#111111"
+blueBackgroundColor = "#EFEFEF"
+blueTextColor = "#111111"
+violetColor = "#55585C"
+violetBackgroundColor = "#EFEFEF"
+violetTextColor = "#111111"
+grayColor = "#55585C"
+grayBackgroundColor = "#EFEFEF"
+grayTextColor = "#3D3D3D"

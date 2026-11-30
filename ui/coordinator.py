@@ -8,17 +8,25 @@ from match.assignment import MIN_OFFER_KG, travel_minutes
 from match.runs import open_batches, run_matching
 from route.runs import plan_pickups
 from store import queries
+from ui import style
 from ui.common import (
     CATEGORY_LABELS,
     STATUSES,
     TIER_LABELS,
     TIER_OF_RECEIVER,
+    card,
     clock,
     kilograms,
     quantity,
 )
 
 TABS = ["Matches", "Routes", "Impact"]
+# A long name stops at this width, so the amounts beside it stay in view. An opened cell
+# shows the whole name.
+NAME_WIDTHS = {
+    column: st.column_config.TextColumn(width="medium")
+    for column in ("Supplier", "From", "To", "Place")
+}
 
 
 def render(conn, now: datetime) -> None:
@@ -31,18 +39,28 @@ def render(conn, now: datetime) -> None:
         _impact(conn, now)
 
 
+def _table(rows):
+    st.dataframe(rows, hide_index=True, column_config=NAME_WIDTHS)
+
+
 def _deadline(value, now):
     return clock(datetime.fromisoformat(value), now)
 
 
+def _headline(waiting):
+    count = len(waiting)
+    if not count:
+        return "Matches"
+    return f"{count} batch{'' if count == 1 else 'es'} need{'s' if count == 1 else ''} an offer"
+
+
 def _matches(conn, now):
-    st.header("Matches")
-    if st.button("Run matching", type="primary", key="run_matching"):
+    head, action = st.columns([3, 1], vertical_alignment="bottom")
+    made = None
+    if action.button("Run matching", type="primary", key="run_matching"):
         made = len(run_matching(conn, now))
-        st.success(f"{made} new offer{'' if made == 1 else 's'}.")
 
     batches = {row["id"]: row for row in queries.batches(conn)}
-    st.subheader("Food not offered yet")
     waiting = [
         {
             "Supplier": batches[free.id]["donor_name"],
@@ -54,17 +72,36 @@ def _matches(conn, now):
         for free in open_batches(conn)
         if free.kg >= MIN_OFFER_KG
     ]
-    if waiting:
-        st.dataframe(waiting, hide_index=True)
-    else:
-        st.caption("Everything open has been offered.")
+    head.title(_headline(waiting))
+    if made is not None:
+        st.success(f"{made} new offer{'' if made == 1 else 's'}.")
+    matches = queries.all_matches(conn)
     expired = sum(row["status"] == "expired" for row in batches.values())
-    if expired:
-        st.caption(f"Expired batches: {expired}. Their suppliers can move them down.")
+    with st.container(horizontal=True, key="counts"):
+        for label, count in (
+            ("Waiting", len(waiting)),
+            ("Offered", sum(match["status"] == "offered" for match in matches)),
+            ("On the way", sum(match["status"] == "accepted" for match in matches)),
+            ("Expired", expired),
+        ):
+            st.metric(label, f"{count:,}", border=True)
 
-    st.subheader("Offers and deliveries")
+    with card("waiting"):
+        st.subheader("Food not offered yet")
+        if waiting:
+            _table(waiting)
+        else:
+            st.caption("Everything open has been offered.")
+        if expired:
+            st.caption(f"Expired batches: {expired}. Their suppliers can move them down.")
+    with card("offers"):
+        st.subheader("Offers and deliveries")
+        _offers(matches, now)
+
+
+def _offers(matches, now):
     rows = []
-    for match in queries.all_matches(conn):
+    for match in matches:
         tier = TIER_OF_RECEIVER[match["receiver_type"]]
         minutes = travel_minutes(
             match["donor_lat"], match["donor_lon"], match["receiver_lat"], match["receiver_lon"]
@@ -83,7 +120,7 @@ def _matches(conn, now):
             }
         )
     if rows:
-        st.dataframe(rows, hide_index=True)
+        _table(rows)
     else:
         st.caption("No offers yet. Run matching.")
 
@@ -134,7 +171,7 @@ def _deliveries(matches, now):
 
 
 def _routes(conn, now):
-    st.header("Routes")
+    st.title("Routes")
     if st.button("Plan routes", type="primary", key="plan_routes"):
         st.session_state["route_summary"] = _summary(plan_pickups(conn, now))
         st.rerun()  # the Matches tab was drawn before the plan changed anything
@@ -151,38 +188,50 @@ def _routes(conn, now):
         (match for match in accepted if match["vehicle_id"]),
         key=lambda match: match["vehicle_id"],
     )
-    for _, group in groupby(planned, key=lambda match: match["vehicle_id"]):
+    for vehicle_id, group in groupby(planned, key=lambda match: match["vehicle_id"]):
         group = list(group)
-        st.text(group[0]["vehicle_name"])
-        st.dataframe(_stops(group, now), hide_index=True)
+        with card(f"route_{vehicle_id}"):
+            st.text(group[0]["vehicle_name"])
+            _table(_stops(group, now))
     waiting = [match for match in accepted if not match["vehicle_id"]]
-    for title, some in (("Waiting for a route", waiting), ("Dropped", dropped)):
+    for key, title, some in (
+        ("unplanned", "Waiting for a route", waiting),
+        ("dropped", "Dropped", dropped),
+    ):
         if some:
-            st.subheader(title)
-            st.dataframe(_deliveries(some, now), hide_index=True)
+            with card(key):
+                st.subheader(title)
+                _table(_deliveries(some, now))
 
 
 def _impact(conn, now):
-    st.header("Waste avoided")
-    st.caption("Counts only what receivers confirm they received.")
     counted = totals(conn)
-    st.caption("Food kept out of landfill")
-    # Only a number goes into this HTML. Streamlit's metric is smaller than the design asks.
-    st.markdown(
-        f"<div style='font-size:56px;font-weight:700'>{kilograms(counted.total_kg)}</div>",
-        unsafe_allow_html=True,
-    )
-    # Two per row: four across cuts long totals off.
-    people, animals = st.columns(2)
-    people.metric("To people", kilograms(counted.people_kg))
-    people.caption(quantity(counted.people_kg, "people"))
-    animals.metric("To animals", kilograms(counted.animals_kg))
-    compost, deliveries = st.columns(2)
-    compost.metric("To compost", kilograms(counted.compost_kg))
-    deliveries.metric("Deliveries confirmed", f"{counted.deliveries:,}")
-    st.caption("CO2e avoided is not shown yet: it needs a cited emission factor.")
+    st.title(f"{kilograms(counted.total_kg)} kept out of landfill")
+    st.caption("Counts only what receivers confirm they received.")
+    where, confirmed = st.columns([1, 2], gap="medium")
+    with where, card("where"):
+        st.subheader("Where it went")
+        parts = [
+            ("People", counted.people_kg),
+            ("Animals", counted.animals_kg),
+            ("Compost", counted.compost_kg),
+        ]
+        # Fixed words and numbers only go into this HTML.
+        st.html(style.share_bar(parts))
+        people = f"{quantity(counted.people_kg, 'people')}, {kilograms(counted.people_kg)}"
+        st.html(
+            style.share_legend(
+                [("People", people)] + [(name, kilograms(kg)) for name, kg in parts[1:]]
+            )
+        )
+        st.markdown(f"Deliveries confirmed: **{counted.deliveries:,}**")
+        st.caption("CO2e avoided is not shown yet: it needs a cited emission factor.")
+    with confirmed, card("confirmed"):
+        st.subheader("Confirmed deliveries")
+        _confirmed(conn, now)
 
-    st.subheader("Confirmed deliveries")
+
+def _confirmed(conn, now):
     rows = []
     for delivery in queries.confirmed_deliveries(conn):
         tier = TIER_OF_RECEIVER[delivery["receiver_type"]]
@@ -190,12 +239,13 @@ def _impact(conn, now):
             {
                 "Received": _deadline(delivery["received_at"], now),
                 "For": TIER_LABELS[tier],
+                # Before the names: this table's column is narrow.
+                "Quantity": quantity(delivery["received_kg"], tier),
                 "From": delivery["donor_name"],
                 "To": delivery["receiver_name"],
-                "Quantity": quantity(delivery["received_kg"], tier),
             }
         )
     if rows:
-        st.dataframe(rows, hide_index=True)
+        _table(rows)
     else:
         st.caption("Nothing confirmed yet.")

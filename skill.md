@@ -1,4 +1,4 @@
-# Food Surplus AI: working conventions
+# sur⁺: working conventions
 
 How to work on this project, session to session. A project habits doc, not a Claude Code
 skill.

@@ -14,6 +14,29 @@ rediscovers them.
 
 ---
 
+### 2026-11-30: tapping a tier card's text chose nothing (Claude)
+- **Symptom:** on "Who is it for?", only the title line of each card chose it; its description
+  and edges did nothing.
+- **Root cause:** a radio option's `<label>` holds only the circle and title; the caption is its
+  sibling. Stretching the label over the card was not enough, because Streamlit draws captions
+  with `opacity`, which puts them above the stretched layer.
+- **Fix:** the label's `::after` covers the card with `z-index: 1` (`ui/style.py`).
+- **Verify:** in a browser, tap a card's description: that card becomes chosen.
+
+### 2026-11-30: a long name pushed amounts out of a table (Claude)
+- **Symptom:** with a 200-character name, Confirmed deliveries showed no quantity without
+  scrolling sideways.
+- **Root cause:** `st.dataframe` sizes a column to its longest value.
+- **Fix:** name columns are held to a medium width, and that table puts the amount first
+  (`ui/coordinator.py`).
+- **Verify:** `tests/test_app.py::test_a_long_name_cannot_push_the_amounts_out_of_a_table`
+
+### 2026-11-30: icons drawn with `st.html` vanished (Claude)
+- **Symptom:** the name's mark and the urgent offer's warning icon did not show; tests passed.
+- **Root cause:** `st.html` sanitises its HTML and removes inline `<svg>`.
+- **Fix:** icons are `<img>` tags holding the SVG as a data URI (`ui/style.py`).
+- **Verify:** `tests/test_style.py::test_icons_are_images_because_inline_svg_is_removed_from_the_page`
+
 ### 2026-11-30: the saved photo model took 77 s to load without internet (Claude)
 - **Symptom:** with the network cut off, or behind an untrusted certificate, loading the
   downloaded CLIP model took 77 s. Online, every load still sent requests to Hugging Face, and
