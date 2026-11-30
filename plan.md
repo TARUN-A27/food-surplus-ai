@@ -144,18 +144,23 @@ Known gaps from the Phase 5 review:
   stand-in scorer.
 - [x] The CLIP scorer (`intake/clip_scorer.py`): `openai/clip-vit-base-patch32`, in the optional
   `photo` extra (`uv sync --extra photo`). The first call downloads the model (about 600 MB).
-  Run only on a generated picture so far, never on food photos. Its test runs only where the
-  model is already downloaded, and takes about 50 s.
-- [x] Photo upload on Post surplus (`ui/supplier.py`): fills the category and diet, shows the
-  confidence, and a low one asks the person to check. It never picks the tier. A scraps photo
-  waits for the Compost tier. Without the `photo` extra it says how to turn it on. Uploads are
-  capped at 20 MB (`.streamlit/config.toml`). Seen working in the running app on two drawn
-  cards; the first photo took about 2 minutes while the model loaded, the next under 8 s.
+  It turns a phone photo upright from its rotation tag. Scored on 60 food photos, below. Its
+  test runs only where the model is already downloaded, and takes about 50 s.
+- [x] Photo upload on Post surplus (`ui/supplier.py`): fills only empty fields it is sure
+  about (0.75 or more, the same line that shows the "Not sure" warning), never veg, so it never
+  replaces a typed message or the person's choice. It shows the confidence, and a low one
+  asks the person to check. It never picks the tier. A scraps photo is offered on the Compost
+  tier. Without the `photo` extra it says how to turn it on. Uploads are capped at 20 MB
+  (`.streamlit/config.toml`). Tried in the running app with the real model after the merge of
+  Phase 3, 5 and 6 (drawn cards, not food): a photo alone filled a sure category and left an
+  unsure diet empty with "maybe Veg"; a photo after a typed message left the message's
+  category, diet and amount alone. The first photo took up to 2 minutes while the model loaded,
+  the next under 15 s.
 - [x] Rough size from the photo (FR-28): small, medium or large, as a kg range (0.4 to 3, 2 to
-  30, 20 and up; placeholders). A typed quantity outside it warns under the quantity box and
-  names the range in kg (and meals for people); the supplier can still post. A size guess under
-  0.6 confidence says nothing. Its accuracy is unmeasured: CLIP has no sense of scale, so it
-  needs the labelled photos too.
+  30, 20 and up; placeholders). A typed quantity outside it warns under the quantity box,
+  names the range in kg (and meals for people) and asks the supplier to check; they can
+  still post. A size guess under 0.6 confidence says nothing. Its accuracy is unmeasured: CLIP
+  has no sense of scale, so it needs the labelled photos too.
 - [x] The accuracy script (`intake/measure_photos.py`): scores the photos listed in
   `data/photos/labels.csv` (columns `file,category,diet` and an optional `kg`) and prints the
   category top-1 accuracy, diet accuracy, how many wrong answers were not flagged for review,
@@ -219,16 +224,25 @@ ones outside OneDrive.
 The diet phrases name no "no meat", because CLIP ignores negation: with it, MUTTON BIRYANI was
 called veg at 0.96.
 
+Checked again after TARUN's photo fixes were merged (2026-11-30): the held-out half was
+re-scored with phone rotation tags read, and the numbers did not change (23 of 28, 24 of 28,
+13 flagged, 3 not flagged). These photos are Commons thumbnails with no rotation tags, so they
+do not exercise that fix; a unit test does. The photo form was also tried with the real model,
+not a stand-in (see the upload item).
+
 Still open, none of it blocking:
+- A team member has to check the photo labels: the plan asks for hand-labelled photos, and
+  Claude set these. A few real donor photos (kept outside OneDrive) would also say how far the
+  public-photo numbers carry over.
+- The tuned setup is measured on 28 photos, not the "about 50" the criterion names; the 80% on
+  all 60 is for the first phrases.
 - No "not food" answer: the model must pick one of the phrases, so a plain orange square scored
   0.71 for category and 0.75 for diet with the first phrases. Not re-checked with the new ones.
-- A team member should check the 60 labels, and a few real donor photos (kept outside OneDrive)
-  would say how far the public-photo numbers carry over.
 - The size ranges (0.4 to 3, 2 to 30, 20 and up kg) are still placeholders: the photos have no
   true kg, so they are not measured.
 
-Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured: met, on a
-held-out half, above.
+Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured: met on a
+held-out half, above, with the limits listed.
 
 ## Stretch
 

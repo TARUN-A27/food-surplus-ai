@@ -12,7 +12,11 @@ uv run python -m store.db                # rebuild data/app.db from the CSVs (re
 uv run pytest                            # tests
 uv run streamlit run app.py              # app
 uv run python -m intake.score_messages   # score text intake on the sample messages
+uv sync --extra photo                    # photo suggestions: PyTorch, then a model on first use
+uv run --extra photo python -m intake.measure_photos   # score data/photos/labels.csv
 ```
+
+Plain `uv sync` removes the photo packages again.
 
 Text intake uses Ollama on this computer, if it is there:
 `ollama pull qwen3:4b-instruct-2507-q4_K_M` once. `FOOD_TEXT_MODEL` names another model, or

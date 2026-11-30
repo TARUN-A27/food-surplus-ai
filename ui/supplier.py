@@ -72,7 +72,7 @@ def _model_installed():
 
 
 def _photo():
-    """An optional photo suggests the category and diet. Returns (suggestion, is_new)."""
+    """An optional photo, read once per upload. Returns (suggestion, is_new)."""
     if not _model_installed():
         st.caption("Photo suggestions are off. To turn them on: uv sync --extra photo")
         return None, False
@@ -98,7 +98,7 @@ def _photo():
     if isinstance(result, str):
         st.error(result)
         return None, False
-    st.markdown(f"**Suggested:** {CATEGORY_LABELS[result.category]}, {DIET_LABELS[result.diet]}")
+    st.markdown(f"**Photo guess:** {CATEGORY_LABELS[result.category]}, {DIET_LABELS[result.diet]}")
     st.caption(
         f"Confidence: category {result.category_confidence:.0%}, diet {result.diet_confidence:.0%}."
         " A suggestion only: you decide."
@@ -127,9 +127,9 @@ def _check_size(suggestion, amount, in_meals):
         return
     typed = f"{amount:g} meals ({kilograms(kg)})" if in_meals else kilograms(kg)
     fits = _kg_range(low, high, in_meals)
+    # The size guess is untested: ask the person to look, never tell them what to enter.
     st.warning(
-        f"The photo looks like about {fits}, but you entered {typed}."
-        f" Upload a different photo, or change the quantity to {fits}."
+        f"The photo suggests about {fits}, but you entered {typed}. Please check the quantity."
     )
 
 
@@ -167,12 +167,26 @@ def _fill(message):
     st.session_state["reading"] = reading
 
 
+def _apply_photo(suggestion):
+    """A photo fills only empty fields it is sure about, so it never replaces a choice."""
+    filled = st.session_state.setdefault("filled", {})
+    wanted = {"diet": suggestion.diet_detail.value}
+    for tier in shelf_life.TIERS:
+        if suggestion.category in _categories(tier):
+            wanted[f"category_{tier}"] = suggestion.category_detail.value
+    for key, value in wanted.items():
+        if value and st.session_state.get(key) is None:
+            st.session_state[key] = filled[key] = value
+
+
 def _message_box():
+    """The message and its Fill button. True when the form was just filled from it."""
     message = st.text_area(
         "Describe the food in a message (optional)", key="message", max_chars=MAX_CHARS,
         placeholder="paneer curry bacha hai, 30 plates",
     )
-    if st.button("Fill the form", key="fill") and message.strip():
+    pressed = st.button("Fill the form", key="fill") and bool(message.strip())
+    if pressed:
         with st.spinner("Reading your message..."):
             _fill(message)
     if reading := st.session_state.get("reading"):
@@ -185,16 +199,24 @@ def _message_box():
     for key in FIELDS:
         if key in st.session_state:
             st.session_state[key] = st.session_state[key]
+    return pressed
+
+
+def _detail(from_message, from_photo):
+    """What to say under a field: what the message told, else what the photo did."""
+    if from_message and (from_message.value or from_message.guess):
+        return from_message
+    return from_photo or from_message
 
 
 def _label(key, detail, show):
     """Under a field: "Suggested" until it is changed, or a request to choose."""
-    filled = st.session_state.get("filled")
-    if not filled:
+    if not detail:  # neither a message nor a photo said anything about it
         return
     value = st.session_state.get(key)
-    if filled[key] is not None:
-        if value == filled[key]:
+    filled = st.session_state.get("filled", {}).get(key)
+    if filled is not None:
+        if value == filled:
             st.badge("Suggested", color="orange", icon=ICONS["orange"])
     elif value is None:
         guess = f" (maybe {show(detail.guess)})" if detail.guess else ""
@@ -203,9 +225,11 @@ def _label(key, detail, show):
 
 def _post(conn, donor_id, now):
     st.header("Post surplus")
-    _message_box()
+    just_filled = _message_box()
     reading = st.session_state.get("reading")
     suggestion, fresh = _photo()
+    if suggestion and (fresh or just_filled):  # the message first; the photo fills its gaps
+        _apply_photo(suggestion)
     tier = st.radio(
         "Who is this food for?", shelf_life.TIERS, format_func=TIER_LABELS.get,
         captions=TIER_HELP, key="tier", horizontal=True,
@@ -215,14 +239,6 @@ def _post(conn, donor_id, now):
     key = f"category_{tier}"
     if suggestion and suggestion.category == "scraps" and tier != "compost":
         st.info("The photo looks like plate scraps. Choose Compost to use that category.")
-    # The photo never picks the tier. A new photo sets the category, and a tier switched to
-    # later starts from the suggestion while its category is still empty.
-    if suggestion and suggestion.category in categories and (
-        fresh or st.session_state.get(key) is None
-    ):
-        st.session_state[key] = suggestion.category
-    if suggestion and fresh:
-        st.session_state["diet"] = suggestion.diet
     # Nothing is pre-selected: the supplier, their message or their photo says what the food is.
     category = st.selectbox(
         "Category", categories, format_func=CATEGORY_LABELS.get, key=key,
@@ -230,14 +246,15 @@ def _post(conn, donor_id, now):
     )
     if reading and reading.category.value and reading.category.value not in categories:
         st.caption("Sounds like scraps, which can only go to compost.")
-    elif reading:
-        _label(key, reading.category, CATEGORY_LABELS.get)
+    else:
+        seen = suggestion and suggestion.category in categories and suggestion.category_detail
+        _label(key, _detail(reading and reading.category, seen), CATEGORY_LABELS.get)
     diet = st.radio(
         "Diet", list(DIET_LABELS), format_func=DIET_LABELS.get, key="diet", horizontal=True,
         index=None,
     )
-    if reading:
-        _label("diet", reading.diet, DIET_LABELS.get)
+    seen = suggestion and suggestion.diet_detail
+    _label("diet", _detail(reading and reading.diet, seen), DIET_LABELS.get)
     unit = "kg"
     if tier == "people":
         unit = st.radio(

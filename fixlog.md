@@ -14,6 +14,21 @@ rediscovers them.
 
 ---
 
+### 2026-11-30: a photo switched food to veg (Claude)
+- **Symptom:** adding a photo filled veg even at 50% confidence, replaced non-veg from a typed
+  message or the supplier's own choice, and refilled a category as soon as it was cleared.
+- **Root cause:** each new photo wrote its top answer into the form whatever its confidence or
+  the field's content, and an empty category was rewritten on every rerun.
+- **Fix:** a photo fills only empty fields it is sure about, never veg, once per upload or
+  message (`ui/supplier.py`, `intake/photo_classifier.py`).
+- **Verify:** `tests/test_app.py::test_a_photo_never_replaces_what_the_supplier_chose`
+
+### 2026-11-30: phone photos saved sideways were read sideways (Claude)
+- **Symptom:** a photo with a rotation tag reached the model unrotated.
+- **Root cause:** Pillow opens the stored pixels and ignores the EXIF orientation tag.
+- **Fix:** `ImageOps.exif_transpose` in `intake/clip_scorer.py`.
+- **Verify:** `tests/test_clip_scorer.py::test_a_phone_photo_saved_sideways_is_turned_upright`
+
 ### 2026-11-30: the local model answered null for every quantity (Claude)
 - **Symptom:** with Ollama's `format` asking for `"type": ["number", "null"]`, qwen3 4B read
   the unit but returned no number, on every message.

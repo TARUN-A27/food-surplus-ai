@@ -14,6 +14,8 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from intake.text_parser import Detail
+
 # Category phrases and the review line were tuned on one half of the labelled photos and scored
 # on the other (plan.md, Phase 6). Each phrase names what tells it from the one it is mixed up
 # with: "cut" against "whole", and scraps as waste, peels and mould.
@@ -38,7 +40,9 @@ SIZE_PHRASES = {
     "large": "a photo of a big pot, a heap or many trays of food",
 }
 SIZE_KG = {"small": (0.4, 3), "medium": (2, 30), "large": (20, math.inf)}
-REVIEW_BELOW = 0.75  # category or diet under this goes to a person; 0.6 caught none of the tune half's errors
+# One line for "sure": under it a photo fills nothing and asks for a check, over it it fills the
+# form (never veg) and does not. 0.6 caught none of the tune half's errors; 0.75 caught most.
+REVIEW_BELOW = 0.75
 CONFIDENCE = 0.6  # a size guess under this says nothing; the size ranges are not measured
 
 Scorer = Callable[[bytes, list[str]], list[float]]
@@ -56,6 +60,20 @@ class Suggestion:
     @property
     def needs_review(self) -> bool:
         return min(self.category_confidence, self.diet_confidence) < REVIEW_BELOW
+
+    @property
+    def category_detail(self) -> Detail:
+        """Filled into the form only when sure; otherwise a guess to show."""
+        if self.category_confidence >= REVIEW_BELOW:
+            return Detail(self.category)
+        return Detail(guess=self.category)
+
+    @property
+    def diet_detail(self) -> Detail:
+        """Only non-veg is ever filled, and only when sure: veg is always the person's choice."""
+        if self.diet == "non_veg" and self.diet_confidence >= REVIEW_BELOW:
+            return Detail(self.diet)
+        return Detail(guess=self.diet)
 
     @property
     def kg_range(self) -> tuple[float, float]:

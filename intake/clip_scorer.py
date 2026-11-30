@@ -8,7 +8,7 @@ memory, never saved, and never sent anywhere (NFR-5).
 import io
 from functools import cache
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 MODEL = "openai/clip-vit-base-patch32"
 
@@ -20,13 +20,18 @@ def _load():
     return CLIPModel.from_pretrained(MODEL).eval(), CLIPProcessor.from_pretrained(MODEL)
 
 
-def clip_scores(image: bytes, phrases: list[str]) -> list[float]:
-    """CLIP logits for the photo against each phrase: higher is a closer match."""
+def open_photo(image: bytes) -> Image.Image:
+    """The photo the right way up: phones often save it sideways, with a rotation tag."""
     try:
         with Image.open(io.BytesIO(image)) as opened:
-            photo = opened.convert("RGB")
-    except (OSError, Image.DecompressionBombError):
+            return ImageOps.exif_transpose(opened).convert("RGB")
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         raise ValueError("that file is not a readable photo") from None
+
+
+def clip_scores(image: bytes, phrases: list[str]) -> list[float]:
+    """CLIP logits for the photo against each phrase: higher is a closer match."""
+    photo = open_photo(image)
     import torch
 
     model, processor = _load()
