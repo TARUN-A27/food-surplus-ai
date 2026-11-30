@@ -281,7 +281,7 @@ intake or database change.
 - [x] Checked in a browser at 1280 and 375 px with long names, 10,000 kg amounts, empty data and
   1,000 batches; phone behaviour, touch size, motion and keyboard focus
 - [ ] Try it on a real phone
-- [ ] Commit, and a pull request for review
+- [x] Commit, and a pull request for review (pull request 9, on top of pull request 8)
 
 Known gaps from the redesign checks, none of which breaks a rule:
 
