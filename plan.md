@@ -108,12 +108,18 @@ Done when quantity, category and diet are scored by hand on 10 sample phrases an
 
 - [x] Suggestion logic (`intake/photo_classifier.py`): phrases for each category and diet,
   a confidence from the scores, and a review flag below 0.6. Tested with a stand-in scorer.
-- [ ] The CLIP scorer itself: needs torch and a model download, which we have not added
+- [x] The CLIP scorer (`intake/clip_scorer.py`): `openai/clip-vit-base-patch32`, in the optional
+  `photo` extra (`uv sync --extra photo`). The first call downloads the model (about 600 MB).
+  Run only on a generated picture so far, never on food photos. Its test runs only where the
+  model is already downloaded, and takes about 50 s.
 - [ ] Photo upload on Post surplus: fills the form, shows the confidence, and a low one
   asks the person to check
 - [ ] About 50 hand-labelled food photos (none exist yet), and the measured top-1 accuracy
 
 The phrases and the 0.6 threshold are unverified placeholders until the photo set scores them.
+A plain orange square scored 0.71 for category and 0.75 for diet, above the 0.6 review line:
+the model must pick one of the phrases and has no "not food" answer, so a confidence over
+0.6 does not yet mean the photo is food.
 
 Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured.
 
