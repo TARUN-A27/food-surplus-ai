@@ -3,11 +3,11 @@
 Status, phases and open decisions. What to build: [requirement.md](requirement.md). Reasoning
 and architecture: the
 [design doc](docs/superpowers/specs/2026-11-30-food-surplus-matching-design.md).
-Last updated: 2026-11-30.
+Last updated: 2026-12-01.
 
 ## Current focus
 
-Voice intake (Phase 7) is built on branch `feat/voice-intake` and waits for the user's test.
+Voice intake (Phase 9) is built on branch `feat/voice-intake` and waits for the user's test.
 The screens are redrawn in the monochrome Ledger look and the app is named sur⁺ (branch
 `feat/ledger-redesign`, see Redesign below). Phases 0 to 6 are built: a batch goes from a supplier's post (typed by hand, or filled from a
 message or a photo) through matching, acceptance and pickup routes to a receiver's receipt,
@@ -26,8 +26,10 @@ unverified placeholders (open question 1).
 | 3 | Routing (OR-Tools) | done |
 | 4 | Three interfaces and waste counter | done |
 | 5 | AI-2: text intake | built, hand scoring open |
-| 6 | AI-1: photo recognition | tuned, label check open: 82% category top-1 on a held-out half (28 public photos) |
-| 7 | AI-3: voice intake | built, the user's test open |
+| 6 | AI-1: photo recognition | done: a classifier trained on 562 public photos scores 95% category and 91% diet on 74 never-seen ones; label check open, size unmeasured |
+| 7 | Vehicle tracking: a driver's phone shares its GPS position | built and checked with a faked phone; real phone open |
+| 8 | The database in Supabase (schema `sur`), SQLite still the default | built, tested and run on Supabase; password to rotate, Receiver screen not yet looked at there |
+| 9 | AI-3: voice intake | built, the user's test open |
 
 After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 and 3.
 
@@ -143,18 +145,20 @@ Known gaps from the Phase 5 review:
 
 ## Phase 6: AI-1 photo recognition
 
-- [x] Suggestion logic (`intake/photo_classifier.py`): phrases for each category and diet,
-  a confidence from the scores, and a review flag below 0.75 (tuned, see below). Tested with a
-  stand-in scorer.
+- [x] Suggestion logic (`intake/photo_classifier.py`): phrases for the category, the diet, a rough
+  size and "is it food", all scored in one model call. A confidence under 0.75 asks for a check
+  (tuned, see below); a photo under 0.5 for "food" fills nothing and says it does not look like
+  food. Tested with a stand-in scorer.
 - [x] The CLIP scorer (`intake/clip_scorer.py`): `openai/clip-vit-base-patch32`, in the optional
   `photo` extra (`uv sync --extra photo`). The first call downloads the model (about 600 MB);
   later loads use the saved copy without asking the network. It turns a phone photo upright from
-  its rotation tag. Scored on 60 food photos, below. Its test with the real model runs only
+  its rotation tag. Scored on 134 food photos (60 and 74), below. Its test with the real model runs only
   where the model is already downloaded.
 - [x] Photo upload on Post surplus (`ui/supplier.py`): fills only empty fields it is sure
   about (0.75 or more, the same line that shows the "Not sure" warning), never veg, so it never
   replaces a typed message or the person's choice. It shows the confidence, and a low one
-  asks the person to check. It never picks the tier. A scraps photo is offered on the Compost
+  asks the person to check. A photo that does not look like food fills nothing and says so. It
+  never picks the tier. A scraps photo is offered on the Compost
   tier. Without the `photo` extra it says how to turn it on. Uploads are capped at 20 MB
   (`.streamlit/config.toml`). Tried in the running app with the real model after the merge of
   Phase 3, 5 and 6 (drawn cards, not food): a photo alone filled a sure category and left an
@@ -162,20 +166,30 @@ Known gaps from the Phase 5 review:
   category, diet and amount alone. The first photo took up to 2 minutes while the model loaded,
   the next under 15 s (before the loading fix, below).
 - [x] Rough size from the photo (FR-28): small, medium or large, as a kg range (0.4 to 3, 2 to
-  30, 20 and up; placeholders). A typed quantity outside it warns under the quantity box,
-  names the range in kg (and meals for people) and asks the supplier to check; they can
-  still post. A size guess under 0.6 confidence says nothing. Its accuracy is unmeasured: CLIP
-  has no sense of scale, so it needs the labelled photos too.
-- [x] The accuracy script (`intake/measure_photos.py`): scores the photos listed in
-  `data/photos/labels.csv` (columns `file,category,diet` and an optional `kg`) and prints the
-  category top-1 accuracy, diet accuracy, how many wrong answers were not flagged for review,
-  the mix-ups and the size check. Run: `uv run --extra photo python -m intake.measure_photos`;
-  add `--split tune` or `--split test` to score one half (see the next items).
-- [x] 60 labelled food photos in `data/photos/` (git-ignored) and the measured result below.
-  They are public photos from Wikimedia Commons (CC BY-SA, CC BY, CC0 or public domain; authors
-  and links in `data/photos/SOURCES.csv`, needed if any is ever shown). 98 were found by search
-  and every one was checked by eye for the right food and no people; 60 were kept. Claude set
-  the labels (from the search, corrected by eye); no team member has checked them yet.
+  30, 20 and up; placeholders). A typed quantity outside it warns under the quantity box: it
+  names the range in kg (and meals for people) and asks for a different photo or a check, but
+  never says what quantity to enter; the supplier can still post. A size guess under 0.6
+  confidence says nothing. **Not measured, and not measurable with these photos:** CLIP has no
+  sense of scale, and none of the public photos has a known weight. The weights in Commons
+  titles turned out to be tins, graphs, recipes and a 5 kg iron weight. To measure it: weigh 30
+  or more portions, photograph each, put the weight in the `kg` column of a `labels.csv` and run
+  the script, which reports how often the true weight falls inside the guessed range.
+- [x] The accuracy script (`intake/measure_photos.py`): scores the photos listed in a
+  `labels.csv` (columns `file,category,diet` and an optional `kg`; a category of `not_food`
+  scores the not-food check) and prints the category top-1 accuracy, diet accuracy, how many
+  wrong answers were not flagged for review, the mix-ups, the not-food check and the size check.
+  Run: `uv run --extra photo python -m intake.measure_photos [labels.csv]`; add `--split tune`
+  or `--split test` to score one half (see the next items).
+- [x] Labelled photos, all public (Wikimedia Commons: CC BY-SA, CC BY, CC0 or public domain;
+  authors and links in each folder's `SOURCES.csv`, needed if any is ever shown) and git-ignored
+  in `data/photos*/`: 60 food photos and 31 not-food photos in `data/photos/`, and 74 fresh
+  food photos in `data/photos_fresh/` that nothing was tuned on. Every photo found was checked
+  by eye for the right food and no people (kept 60 of 98, 31 of 40 and 74 of 125). Claude set
+  the labels. A second look at the riskiest 31 at a larger size found one wrong, a leftover plate
+  with a sausage, now non-veg; that moved one photo between the halves, so the halves are now 33
+  and 27. A team member can check every label in a few minutes: `uv run python -m
+  intake.review_labels` writes `data/photos/review.html` with each photo, its label as dropdowns
+  and a button that saves a corrected `labels.csv`. Nobody on the team has done that yet.
 - [x] Tune the phrases and the review line without grading on the photos used to tune. The photos
   are split in half by `--split`: within each category and diet, sorted by file name, the first
   half tunes and the rest tests (32 and 28 photos). The baseline on the test half was taken
@@ -186,6 +200,83 @@ Known gaps from the Phase 5 review:
   half's 4 wrong answers, to 0.75, the lowest line leaving at most 1 undetected. The test half
   was then scored once. I had already seen the whole set's errors from the first run, so treat
   the gain as slightly optimistic.
+
+- [x] Train a classifier on public photos (`intake/train_photos.py`, `intake/photo_head.py`).
+  CLIP stays as it is; a logistic regression learns from its 512-number vector for each photo
+  three things: the category, the diet and food-or-not. A rare class counts as much as a common
+  one, and the strength is chosen by 5-fold cross-validation on the training photos only. It is
+  saved as `intake/photo_head.json` (numbers only). The app uses it when that file is there, and
+  the hand-written phrases when it is not; size still comes from the phrases. You asked for 500
+  photos; 562 were ready after checking, so all were used (496 food, 66 not food). They came from
+  about 710 found by search. The old model's guess was compared with each search label: the
+  316 that agreed were accepted, and the 324 that disagreed, looked non-food or had a person in
+  frame were checked by eye, keeping the hard ones, which are what it needs to learn from. A
+  non-veg label also needs a meat or egg word in the photo's title. 9 near-duplicates were
+  dropped, 2 of them of test photos. Test photos: the 74 fresh food photos and 41 non-food
+  photos, none trained on. Train: `uv run --extra photo python -m intake.train_photos
+  data/photos_train/labels.csv --out intake/photo_head.json`; score: `measure_photos ... --head
+  intake/photo_head.json`.
+
+**The trained head against the phrases, on photos neither was trained or tuned on (2026-11-30):**
+
+| | Phrases | Trained head |
+|---|---|---|
+| Category, 74 food photos | 68 of 74 (92%) | 70 of 74 (95%) |
+| Diet | 59 of 74 (80%) | 67 of 74 (91%) |
+| Non-veg dishes found, of 17 | 5 | 13 |
+| Flagged for review | 25 of 74 | 19 of 74 |
+| Wrong and not flagged | 11 of 74 | 4 of 74 |
+| Real food refused as "not food" | 0 of 74 | 1 of 74 (a banana peel on a seat) |
+| Non-food caught, 41 photos | 23 (56%) | 40 (98%) |
+| Plain orange, white, black, red squares | accepted, and filled a diet | all refused, nothing filled |
+
+Tried in the running app with real photos: a chapati read as bread at 98%, a mutton biryani read
+as non-veg and the form filled Non-veg (the phrases called that photo veg), a laptop and a flat
+orange square both refused with "This does not look like food".
+
+Read it with care. Cross-validation on the training photos said 90% category and 91% diet, which
+flatters it because look-alike photos land in different folds; the table above is the real test.
+A check for look-alikes found no test photo with a near-twin in training (the closest was a
+cosine of 0.953, and only 7 of 74 passed 0.90). Training and test photos all come from one
+source and one way of searching, so real donor photos may score lower. Still wrong: 3 non-veg
+dishes called veg with 84 to 97% confidence and no flag (an egg biryani and two fish curries),
+two scraps photos (candied peel, roasted potato) and a mango called cut fruit. The 380 accepted
+without a look were ones the old model already got right, so the set leans easy.
+The 91 and 74 and 562 are all labelled by Claude. `intake/photo_head.json` holds numbers learned
+from CC BY-SA, CC BY, CC0 and public-domain photos (sources in `data/photos_train/SOURCES.csv`);
+whether that counts as an adaptation under ShareAlike is a licence question for the team before
+the file is committed or shared.
+
+**Phrases alone on the 74 never-seen photos, before the trained head (2026-11-30):**
+
+| | |
+|---|---|
+| Category top-1 accuracy | 68 of 74 (92%) |
+| Diet accuracy | 59 of 74 (80%) |
+| Flagged for review | 25 of 74 (34%) |
+| Wrong and not flagged | 11 of 74 (15%) |
+| Food wrongly called not food | 0 of 74 |
+
+By category: bread 8 of 9, cooked_meal 14 of 15, cut_fruit 13 of 13, gravy_dairy 17 of 17,
+produce 10 of 13, scraps 6 of 7. Category is the solid part. **Diet is not.** Of the 17 non-veg
+dishes, 12 were called veg, and 7 of those were not flagged (chicken fried rice at 98% veg,
+mutton biryani at 94%); veg dishes were right 54 of 57. A photo model cannot see small pieces
+of meat, so a "veg" guess from a photo means little. The app never fills veg and only shows it
+as a guess, so the harm is a misleading "maybe Veg". One fix was tried: Indian-food wording for
+the diet phrases, chosen on the old 60 photos (it found 12 of 13 non-veg there). On the 74 it
+found 9 of 17 non-veg, up from 5, but wrongly called 12 more veg dishes non-veg, so diet fell
+from 59 to 51 right. Not adopted.
+
+**The not-food check** (phrases and the 0.5 line picked on the tune half: 33 food and 16
+not-food photos, where 14 of 16 were caught and no food refused; no variant beat it by 2
+photos). On the held-out half it caught 7 of 15 not-food photos (47%) and refused 0 of 27 food
+photos; on the 74 fresh photos it refused 0. It catches animals, scenes and crowds but misses
+objects: a laptop, bottles, a stack of books and a nebula scored 60 to 98% food. The tune half
+held mostly the easy animals and scenes, so its 88% overstated it. In 134 food photos it has
+never refused real food, so where it fires it only adds a warning.
+
+Older results, kept for the record. The two tables below were measured before the second look
+fixed a label (the halves were then 32 and 28), so they are left as they were.
 
 **Result on the held-out half (28 photos, 2026-11-30):**
 
@@ -256,19 +347,75 @@ accuracy on food):**
   empty. Real food photos have to show whether this lean matters.
 
 Still open, none of it blocking:
-- A team member has to check the photo labels: the plan asks for hand-labelled photos, and
-  Claude set these. A few real donor photos (kept outside OneDrive) would also say how far the
-  public-photo numbers carry over.
-- The tuned setup is measured on 28 photos, not the "about 50" the criterion names; the 80% on
-  all 60 is for the first phrases.
-- No "not food" answer: the model must pick one of the phrases. A plain orange square scored
-  0.71 for category and 0.75 for diet with the first phrases, and 0.90 and 0.83 with the new
-  ones, so it now fills both fields.
-- The size ranges (0.4 to 3, 2 to 30, 20 and up kg) are still placeholders: the photos have no
-  true kg, so they are not measured.
+- A team member has to check the photo labels with the review page: the plan asks for
+  hand-labelled photos, and Claude set these. A few real donor photos (kept outside OneDrive)
+  would also say how far the public-photo numbers carry over.
+- The size ranges (0.4 to 3, 2 to 30, 20 and up kg) are unmeasured. The protocol is in the size
+  item: weigh and photograph portions.
+- The diet guess is much better with the trained head (91%, 13 of 17 non-veg found) but not
+  solved: egg and fish dishes still get called veg with high confidence. Decide whether to keep
+  showing a photo's "maybe Veg". More non-veg photos, especially egg and fish, would help most.
+- Real donor photos, not public ones, are the true test; a head trained on them would fit them.
+- Whether `intake/photo_head.json` may be committed and shared (the licence note above).
+- Closed by the trained head: the not-food check used to miss about half of non-food photos, and
+  a plain orange square was accepted and filled both the category and the diet. With the head
+  it catches 98% of 41 held-out non-food photos and refuses flat squares. Without the file, the
+  app falls back to the phrases and those gaps return.
 
-Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured: not yet.
-No team member has checked the labels, and the tuned score is on 28 photos.
+Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured: met, 95% for
+the trained head and 92% for the phrases, on 74 never-seen photos. It is hand-labelled only once
+a team member has checked the labels.
+
+## Phase 7: vehicle tracking
+
+Asked for on 2026-12-01: real GPS from the driver's phone, so suppliers and receivers see where
+the vehicle is and when it arrives. [Design](docs/superpowers/specs/2026-12-01-vehicle-tracking-design.md).
+FR-29 to FR-32, NFR-8. Lifts the non-goals "driver screen" and "GPS tracking".
+
+- [x] Schema 4: `vehicle_positions` and `matches.picked_up_at`
+- [x] Arrival estimates from a position along a vehicle's remaining stops
+- [x] Driver screen: share location, mark pickups
+- [x] Supplier and receiver see the van, the minutes away and the estimated time, refreshing
+- [x] Checked in a browser with a faked moving phone, and at 375 px
+- [ ] Try it on a real phone over HTTPS (steps in `skill.md`)
+
+Known gaps, none of which breaks a rule:
+
+- The app has no login, so anyone who can open it can post a position for any vehicle. It
+  stays on localhost unless someone opens it on purpose.
+- Estimates are straight lines at 25 km/h, like the planner, and ignore a receiver's opening
+  time; the planned time is shown beside them.
+- A phone that locks, or a tab sent to the background, usually stops sharing. A driver who
+  switches vehicle while sharing leaves the old vehicle's position up for 5 minutes.
+- The map's tiles come from the map provider, which learns roughly which area is viewed.
+- The coordinator's Routes tab does not show vehicle positions.
+
+## Phase 8: the database in Supabase
+
+Asked for on 2026-12-01: connect the app to Supabase and hold everything together, in a schema
+of its own. [Design](docs/superpowers/specs/2026-12-01-supabase-database-design.md). NFR-9.
+
+- [x] Schema `sur` (and `sur_test` for the tests) and a login, `sur_app`, in the `lore_mvp`
+  project. The free plan allows 2 active projects, so a new one was refused
+- [x] `store/cloud.py`: Postgres answers the calls the app makes on SQLite. `FOOD_DB` may be a
+  `postgresql://` address; SQLite stays the default. 335 tests pass, none needing a server
+- [x] The tables written for Postgres, checked on Supabase in a transaction that was rolled back
+- [x] The `sur_app` password is set and the address is in `.env` (`.env.example`)
+- [x] Sample data loaded into `sur`; the 7 live tests in `tests/test_cloud.py` pass on `sur_test`
+  (they found one query Postgres refused, see `fixlog.md`)
+- [x] The app ran on Supabase: the Driver screen shared a faked phone's position, the supplier
+  saw the arrival time and the van on the map refreshing, and Stop sharing deleted the row
+- [ ] The Receiver screen on Supabase in a browser (it is covered by tests, not looked at)
+- [ ] Rotate the `sur_app` password: this one passed through a chat transcript
+
+Known gaps, none of which breaks a rule:
+
+- The project is shared with the Lore MVP, and `sur_app` can reach what every login there can
+  (the two pg_net queue tables). Upgrading Folio would allow a project of its own.
+- Every screen opens a new connection, so it is slower than on SQLite. A pool would help.
+- Positions and the sample places now leave the computer when `FOOD_DB` is set. They are
+  synthetic.
+- The login has no password in any file; the address lives in `.env`, which git ignores.
 
 ## Redesign: the Ledger look
 
@@ -292,7 +439,7 @@ Known gaps from the redesign checks, none of which breaks a rule:
 - A long name is cut short in the top bar's picker and in table cells (whole when opened).
 - Dropdown list rows are 40 px high, under the 44 px touch size.
 
-## Phase 7: AI-3 voice intake
+## Phase 9: AI-3 voice intake
 
 Asked for on 2026-11-30: say the food instead of typing it, several at once, in English, Tamil
 or Hindi. [Design](docs/superpowers/specs/2026-11-30-voice-intake-design.md) and
@@ -361,6 +508,8 @@ read: "before 2 hours" as a cooked time ("2 hours ago" is), and amounts whose un
 | 2026-11-30 | The app listens on localhost only (`.streamlit/config.toml`): it has no login and now takes photo uploads. A phone demo needs `--server.address 0.0.0.0`. |
 | 2026-11-30 | The app is named sur⁺. The folder, repository and package names stay. |
 | 2026-11-30 | The screens use the Ledger look (black, white and grey), restyled inside Streamlit rather than rebuilt as a web front end. |
+| 2026-12-01 | The database can live in Supabase: schema `sur` in the `lore_mvp` project (a new project was refused by the free plan), reached by a login that owns only that schema. SQLite stays the default so the app runs offline and the tests need no server. |
+| 2026-12-01 | Vehicle tracking uses the driver's phone GPS, not a simulation. The app keeps only the latest position, deletes it when sharing stops, and stays on localhost unless someone opens it on purpose. |
 | 2026-11-30 | Voice: Whisper large-v3-turbo on this computer, several foods per recording, one Post for the checked list, recordings not saved, their text logged. |
 | 2026-12-01 | Voice: the supplier chooses the language (detection dropped); the recorder stops after a pause; veg filled only for a clearly vegetarian meal and a spoken time filled, for spoken food only. |
 

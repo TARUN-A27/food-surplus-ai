@@ -15,6 +15,10 @@ uv run python -m intake.score_messages   # score text intake on the sample messa
 uv sync --extra photo                    # photo suggestions: PyTorch, then a model on first use
 uv sync --extra voice                    # voice intake: the same packages, a 1.6 GB model on first use
 uv run --extra photo python -m intake.measure_photos   # score data/photos/labels.csv
+uv run --extra photo python -m intake.measure_photos --split test   # one half: tune on tune, report test
+uv run python -m intake.review_labels    # data/photos/review.html: check the labels by eye, save fixes
+uv run --extra photo python -m intake.train_photos data/photos_train/labels.csv --out intake/photo_head.json   # train the photo classifier
+uv run --extra photo python -m intake.measure_photos data/photos_fresh/labels.csv --head intake/photo_head.json   # score it on photos it never saw
 ```
 
 Plain `uv sync` removes the photo and voice packages again. The first photo and the first
@@ -23,6 +27,36 @@ without internet.
 
 Voice intake keeps a text log of what was heard and posted in `voice_log.jsonl` beside the
 database (`data/`), ignored by git. Recordings are not saved.
+
+Driver GPS on a phone: a browser gives a page its location only over HTTPS (or on this
+computer), and the app listens on this computer only. For a demo on a network you trust, make
+a throwaway certificate and start the app on the network with it:
+
+```powershell
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=sur" -keyout $env:TEMP\sur-key.pem -out $env:TEMP\sur-cert.pem
+uv run streamlit run app.py --server.address 0.0.0.0 --server.sslCertFile $env:TEMP\sur-cert.pem --server.sslKeyFile $env:TEMP\sur-key.pem
+```
+
+Open `https://<this computer's address>:8501` on the phone, accept the certificate warning,
+choose Driver, pick the vehicle and tap Start sharing. The app has no login, so anyone on
+that network can open it and act as anyone: stop it afterwards. Keep the key outside the
+repository. (`openssl` comes with Git for Windows, in `Git\usr\bin`.) The HTTPS start was
+checked on this computer; a phone was not tried.
+
+Supabase (optional): keep the database in Supabase instead of on this computer. Copy
+`.env.example` to `.env` (git ignores it), fill in the password of the `sur_app` login, then:
+
+```powershell
+uv sync --extra cloud
+uv run --extra cloud --env-file .env python -m store.db          # load the sample data into the sur schema (replaces it)
+uv run --extra cloud --env-file .env streamlit run app.py
+uv run --extra cloud --env-file .env pytest tests/test_cloud.py   # live checks in the schema sur_test, about 3 minutes
+```
+
+Run only `tests/test_cloud.py` with `--env-file`: it sets `FOOD_DB`, which the other tests must not see.
+
+Without `FOOD_DB` everything stays in SQLite on this computer, and the other tests never
+touch Supabase. The address, password included, belongs only in `.env`.
 
 Text intake uses Ollama on this computer, if it is there:
 `ollama pull qwen3:4b-instruct-2507-q4_K_M` once. `FOOD_TEXT_MODEL` names another model, or
@@ -40,8 +74,11 @@ Text intake uses Ollama on this computer, if it is there:
   for the person.
 - Show stored names with `st.text` or a table, so they are never read as Markdown or links.
   Show amounts with `ui.common.quantity`.
-- The app opens `data/app.db`, or the file named in `FOOD_DB`, and creates a missing one from
-  the sample CSVs. `python -m store.db` rebuilds only `data/app.db`.
+- The app opens `data/app.db`, or what `FOOD_DB` names: a file, or a `postgresql://` address
+  for Supabase. It creates a missing one from the sample CSVs. `python -m store.db` rebuilds
+  the same target and replaces its data.
+- `store/cloud.py` lets Postgres answer the calls the app makes on SQLite, so keep SQL plain:
+  `?` marks, no SQLite-only functions, and test a new query on both.
 - Shelf-life values and emission factors carry a comment citing their source.
 - Synthetic data uses a fixed seed, so every machine gets the same CSVs.
 - OR-Tools solves run with a time limit: under 10 s on the sample set.

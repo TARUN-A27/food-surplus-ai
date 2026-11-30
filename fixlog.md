@@ -26,6 +26,32 @@ rediscovers them.
 - **Verify:** `tests/test_voice_reader.py`: a copy differing only in punctuation, a skipped
   sentence, two equal amounts, and the same dish cooked or kept differently.
 
+### 2026-12-01: a query SQLite accepts, Postgres refuses (Claude)
+- **Symptom:** on Supabase, confirming a delivery raised `GroupingError: column "b.quantity_kg"
+  must appear in the GROUP BY clause or be used in an aggregate function`. SQLite ran it.
+- **Root cause:** `confirm_received` selected `b.quantity_kg - COALESCE(SUM(m.quantity_kg), 0)`
+  with no `GROUP BY`. SQLite lets a bare column sit beside an aggregate; Postgres does not.
+  Only the live test in `tests/test_cloud.py` could show it, since the other tests use SQLite.
+- **Fix:** `GROUP BY b.id` in `store/actions.py`. It is one row either way and valid on both.
+- **Verify:** `uv run --extra cloud --env-file .env pytest tests/test_cloud.py -k planned_route`.
+
+### 2026-12-01: the van was missing from the map, then the map would not follow it (Claude)
+- **Symptom:** on the supplier's and receiver's screens the map showed a huge dot, or only the
+  place and no van, or stayed on the first view while the van drove out of it. The role bar
+  also ran off the edge of a 375 px phone once the Driver role made it four.
+- **Root cause:** four things. `st.map` sizes dots in metres, so a van at the door got a dot as
+  big as the map. A Streamlit map keeps the view it first drew and ignores a new centre or zoom
+  sent later. Two pydeck layers without their own `id` both get the id `ScatterplotLayer`, so
+  only one is drawn. And the map's world is 512 px wide at zoom 0, not the 256 of OpenStreetMap's
+  scale, so a zoom worked out with 256 showed half the area and cut off the van.
+- **Fix:** `ui.live._map`: pydeck with a dot of fixed pixel size per layer and a layer `id` each,
+  a view centred on the stop, a zoom worked out from the van's distance (`_zoom`, with
+  `WORLD_PX = 512`), and a `key` that holds the zoom so the map is drawn again when the zoom
+  changes. The role buttons are smaller under 640 px (`ui/style.py`).
+- **Verify:** `test_the_map_zooms_in_as_the_van_nears_and_always_holds_the_van`. In a browser,
+  open a supplier with an accepted delivery while a van's position moves toward the pickup: both
+  dots stay in view and the map zooms in as the van nears. At 375 px all four roles show.
+
 ### 2026-11-30: Tamil speech written as English nonsense (Claude)
 - **Symptom:** a Tamil recording came back as "I have a chicken and a chicken and a chicken…",
   or as a loose English translation with the amounts gone.

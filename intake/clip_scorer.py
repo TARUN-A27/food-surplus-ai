@@ -45,6 +45,17 @@ def open_photo(image: bytes) -> Image.Image:
         raise ValueError("that file is not a readable photo") from None
 
 
+def image_features(image: bytes) -> list[float]:
+    """The photo as CLIP's unit vector of 512 numbers: what a trained classifier learns from."""
+    photo = open_photo(image)
+    import torch
+
+    model, processor = _load()
+    inputs = processor(text=["x"], images=photo, return_tensors="pt", padding=True)
+    with torch.no_grad():
+        return model(**inputs).image_embeds[0].tolist()
+
+
 def clip_scores(image: bytes, phrases: list[str]) -> list[float]:
     """CLIP logits for the photo against each phrase: higher is a closer match."""
     photo = open_photo(image)

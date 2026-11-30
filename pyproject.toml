@@ -7,6 +7,7 @@ dependencies = ["streamlit", "pulp", "ortools"]
 [project.optional-dependencies]
 photo = ["torch", "transformers"]  # CLIP photo suggestions: uv sync --extra photo
 voice = ["torch", "transformers"]  # Whisper voice intake: uv sync --extra voice
+cloud = ["psycopg[binary]"]  # Supabase database: uv sync --extra cloud
 
 [dependency-groups]
 dev = ["pytest"]

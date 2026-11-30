@@ -4,7 +4,7 @@ __pycache__/
 venv/
 .env
 *.db
-data/photos/
+data/photos*/
 .ipynb_checkpoints/
 .DS_Store
 voice_log.jsonl

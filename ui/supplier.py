@@ -6,13 +6,14 @@ from datetime import datetime, timedelta
 import streamlit as st
 
 from intake import shelf_life
-from intake.clip_scorer import clip_scores
 from intake.photo_classifier import CONFIDENCE, suggest
+from intake.photo_head import photo_scorer
 from intake.text_parser import MAX_CHARS, read_message
 from intake.units import IST, kg_to_meals, meals_to_kg
 from match.runs import move_down
 from store import actions, queries
-from ui import style, voice
+from store.db import database_file
+from ui import live, style, voice
 from ui.common import (
     CATEGORY_LABELS,
     DIET_LABELS,
@@ -41,6 +42,9 @@ TIER_HELP = [
     "Plain food for an animal shelter",
     "Spoiled or spicy food and scraps",
 ]
+# The photo model: the classifier trained on public photos if intake/photo_head.json is there,
+# else the zero-shot phrases. A test swaps this for a stand-in.
+score_photo = photo_scorer()
 STEPS = ("Who it's for", "The food", "Check and confirm")
 STEP_TITLES = ("Who is it for?", "What food do you have?", "Check and confirm")
 SHOWN_BATCHES = 20
@@ -89,7 +93,7 @@ def _photo():
     if fresh:  # score each upload once, not on every rerun
         with st.spinner("Looking at the photo. The first one can take a minute."):
             try:
-                state["photo_result"] = suggest(photo.getvalue(), clip_scores)
+                state["photo_result"] = suggest(photo.getvalue(), score_photo)
             except ValueError as error:
                 state["photo_result"] = sentence(str(error))
             except OSError:  # the model could not be downloaded or opened
@@ -98,6 +102,9 @@ def _photo():
     result = state["photo_result"]
     if isinstance(result, str):
         st.error(result)
+        return None, False
+    if not result.looks_like_food:  # nothing it guessed about a non-food photo is worth showing
+        st.warning("This does not look like food. Upload a photo of the food, or fill in the form yourself.")
         return None, False
     st.markdown(f"**Photo guess:** {CATEGORY_LABELS[result.category]}, {DIET_LABELS[result.diet]}")
     st.caption(
@@ -128,9 +135,11 @@ def _check_size(suggestion, amount, in_meals):
         return
     typed = f"{amount:g} meals ({kilograms(kg)})" if in_meals else kilograms(kg)
     fits = _kg_range(low, high, in_meals)
-    # The size guess is untested: ask the person to look, never tell them what to enter.
+    # The size guess cannot be measured (plan.md): show its range and ask for another photo or a
+    # check, but never tell the person what quantity to enter.
     st.warning(
-        f"The photo suggests about {fits}, but you entered {typed}. Please check the quantity."
+        f"The photo suggests about {fits}, but you entered {typed}."
+        " Upload a different photo, or check the quantity."
     )
 
 
@@ -412,6 +421,7 @@ def _batch(conn, batch, matches, now):
             if match["status"] == "accepted" and match["pickup_at"]:
                 pickup = clock(datetime.fromisoformat(match["pickup_at"]), now)
                 st.text(f"Pickup {pickup}, {match['vehicle_name']}")
+                live.van(database_file(conn), match["id"], "pickup")
         if batch["status"] == "expired" and batch["tier"] != "compost":
             _move(conn, batch, now)
 

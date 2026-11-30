@@ -4,6 +4,7 @@ from intake import shelf_life
 from intake.photo_classifier import (
     CATEGORY_PHRASES,
     DIET_PHRASES,
+    FOOD_PHRASES,
     SIZE_KG,
     SIZE_PHRASES,
     Suggestion,
@@ -12,9 +13,12 @@ from intake.photo_classifier import (
 from intake.text_parser import Detail
 
 
-def favouring(category, diet, size="medium", margin=10.0):
+def favouring(category, diet, size="medium", margin=10.0, food=True):
     """A stand-in for CLIP that scores the named phrases above the rest. size=None favours none."""
-    favoured = {CATEGORY_PHRASES[category], DIET_PHRASES[diet], SIZE_PHRASES.get(size)}
+    favoured = {
+        CATEGORY_PHRASES[category], DIET_PHRASES[diet], SIZE_PHRASES.get(size),
+        FOOD_PHRASES["food" if food else "not_food"],
+    }
     return lambda image, phrases: [margin if p in favoured else 0.0 for p in phrases]
 
 
@@ -43,11 +47,20 @@ def test_a_toss_up_goes_to_a_person():
 
 
 def test_one_unsure_answer_is_enough_to_ask_a_person():
-    sure_diet_only = favouring("bread", "non_veg")
-    got = suggest(b"photo", lambda image, phrases: (
-        sure_diet_only(image, phrases) if len(phrases) == len(DIET_PHRASES) else [0.0] * len(phrases)
-    ))
+    only_meat = DIET_PHRASES["non_veg"]  # the diet is certain, the category is a toss-up
+    got = suggest(b"photo", lambda image, phrases: [10.0 if p == only_meat else 0.0 for p in phrases])
     assert got.diet_confidence > 0.99 and got.needs_review
+
+
+def test_a_photo_is_scored_in_one_model_call():
+    calls = []
+
+    def counting(image, phrases):
+        calls.append(len(phrases))
+        return [0.0] * len(phrases)
+
+    suggest(b"photo", counting)
+    assert len(calls) == 1  # the image is read once, however many questions are asked
 
 
 def test_a_scorer_that_returns_the_wrong_count_is_refused():
@@ -78,3 +91,11 @@ def test_one_line_decides_between_filling_the_form_and_asking_for_a_check(confid
     assert (got.category_detail.value == "bread") is sure  # it never fills and says "not sure"
     assert (got.diet_detail.value == "non_veg") is sure
     assert got.category_detail.guess == (None if sure else "bread")
+
+
+def test_a_photo_that_does_not_look_like_food_fills_nothing_and_asks_for_a_check():
+    got = suggest(b"photo", favouring("bread", "non_veg", food=False))
+
+    assert not got.looks_like_food and got.needs_review
+    assert got.category_detail == Detail(guess="bread")  # a guess to show, never filled
+    assert got.diet_detail == Detail(guess="non_veg")

@@ -55,7 +55,7 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-1 | Pick a role (Supplier, Receiver or Coordinator), then which donor or receiver. No login | Must |
+| FR-1 | Pick a role (Supplier, Receiver, Driver or Coordinator), then which donor, receiver or vehicle. No login | Must |
 | FR-2 | A donor posts a batch: tier, category, diet, quantity (at most 10,000 kg *(proposed)*; for people, typed in meals or kg *(proposed)*), cooked time (a time later than now means yesterday *(proposed)*; category and diet start empty) and storage (room temperature or chilled; storage is *(proposed)*) | Must |
 | FR-3 | A typed sentence fills the batch form (AI text intake), using a model on the computer with word rules, and the rules alone when the model is missing. Veg is never filled, only offered as a guess | Must |
 | FR-4 | A photo suggests category and diet, with a confidence score (AI photo intake). It fills only empty fields it is sure about, and never veg | Must |
@@ -82,8 +82,12 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | FR-25 | An `animals` batch needs a feed check ticked by the donor: no onion, garlic, chocolate or mould, and not heavily oiled or spiced. Food that fails it can only go to compost | Must |
 | FR-26 | A batch past its deadline can be moved down a tier (to `animals` or `compost`) when the donor *(who confirms is proposed)* confirms it. A move needs the new tier's ticks (FR-25, FR-27). The app never moves food by itself | Must |
 | FR-27 | `animals` and `compost` batches need a tick that packaging and cutlery are removed *(proposed)* | Should |
-| FR-29 | A supplier can say several foods in one recording, in a chosen language: English, Tamil or Hindi. The recorder stops by itself after a pause. Any variety of a dish is filed under its common category. Veg or non-veg is read from the meal: veg is filled only when the supplier says it or the dish is never made with meat. A cooked time said fills the time. The supplier chooses the tier. The words are turned into text on this computer, each food becomes a line the supplier checks, and the checked lines are posted together or not at all. The text heard and what was posted are logged on this computer ([voice intake design](docs/superpowers/specs/2026-11-30-voice-intake-design.md)) | Must |
 | FR-28 | A photo also gives a rough size (small, medium or large, as a kg range). A typed quantity outside that range shows a warning that asks the supplier to check it. The supplier can still post, so a person decides *(proposed)* | Should |
+| FR-29 | A driver picks a vehicle and shares the phone's GPS position while on duty. Sharing starts and stops only when the driver says so; the app keeps the latest position only | Should |
+| FR-30 | A supplier sees where the vehicle for an accepted, planned match is, how far it is in minutes, and an estimated pickup time next to the planned one, until the food is picked up *(proposed)* | Should |
+| FR-31 | A receiver sees the same for the drop-off. Before the pickup, the estimate counts the pickup stop first *(proposed)* | Should |
+| FR-32 | A driver marks a pickup done. The supplier then sees "Picked up" *(proposed)* | Should |
+| FR-33 | A supplier can say several foods in one recording, in a chosen language: English, Tamil or Hindi. The recorder stops by itself after a pause. Any variety of a dish is filed under its common category. Veg or non-veg is read from the meal: veg is filled only when the supplier says it or the dish is never made with meat. A cooked time said fills the time. The supplier chooses the tier. The words are turned into text on this computer, each food becomes a line the supplier checks, and the checked lines are posted together or not at all. The text heard and what was posted are logged on this computer ([voice intake design](docs/superpowers/specs/2026-11-30-voice-intake-design.md)) | Must |
 
 ## 5. Data
 
@@ -93,7 +97,8 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | Receiver | name, location, type (NGO, animal shelter, compost unit), capacity, receiving hours, diet accepted (NGOs) |
 | Vehicle | capacity, insulated or not, use (food or waste), start location *(proposed)* |
 | Batch | donor, tier, category, diet, quantity, cooked time, storage, feed check, expiry deadline, status |
-| Match | batch, receiver, quantity, status, received quantity, offered time |
+| Match | batch, receiver, quantity, status, received quantity, offered time, vehicle, planned pickup and delivery times, picked-up time |
+| Vehicle position | vehicle, latitude, longitude, accuracy, time received (one row per vehicle, the latest) |
 
 Food vehicles carry both `people` and `animals` batches *(proposed)*. Quantities are stored in
 kg; food for people is also shown in meals, at 0.4 kg per meal (unverified). The categories
@@ -111,6 +116,8 @@ only to compost.
 | NFR-5 | Photos are of food only and stay on the local machine. Voice recordings are not saved and never leave it |
 | NFR-6 | API keys come from environment variables and are never committed |
 | NFR-7 | Synthetic data and AI suggestions are labelled as such on screen |
+| NFR-8 | A driver's position is stored only as the latest one, in the app's database (this computer, or Supabase when `FOOD_DB` names it), and is shown only through an accepted match; a position older than 5 minutes is not shown |
+| NFR-9 | The database is SQLite on this computer unless `FOOD_DB` is a `postgresql://` address; the Supabase address, with its password, lives only in `.env`, and the app's login has no rights on any other app's tables |
 
 ## 7. Success criteria
 
