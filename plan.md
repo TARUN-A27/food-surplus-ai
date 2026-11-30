@@ -120,6 +120,9 @@ The phrases and the 0.6 threshold are unverified placeholders until the photo se
 A plain orange square scored 0.71 for category and 0.75 for diet, above the 0.6 review line:
 the model must pick one of the phrases and has no "not food" answer, so a confidence over
 0.6 does not yet mean the photo is food.
+The diet phrases name no "no meat", because CLIP ignores negation: with it, MUTTON BIRYANI was
+called veg at 0.96. On six words drawn on cards (not photos) the diet was then right 5 of 6;
+DAL RICE was called non-veg at 0.93. Only the labelled photos can say how it does on food.
 
 Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured.
 

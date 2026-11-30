@@ -24,9 +24,10 @@ CATEGORY_PHRASES = {
     "produce": "a photo of raw vegetables or whole fruit",
     "scraps": "a photo of plate scraps and leftover waste",
 }
+# CLIP ignores negation: "no meat" pulled meat dishes towards veg, so the veg phrase names no meat.
 DIET_PHRASES = {
-    "veg": "a photo of vegetarian food with no meat, fish or egg",
-    "non_veg": "a photo of food with chicken, meat, fish or egg",
+    "veg": "a photo of a vegetarian dish",
+    "non_veg": "a photo of a chicken, mutton, fish or egg dish",
 }
 CONFIDENCE = 0.6
 
