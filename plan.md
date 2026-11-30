@@ -7,8 +7,8 @@ Last updated: 2026-11-30.
 
 ## Current focus
 
-Get the design approved, then scaffold. **Design: not yet approved.** No product code until
-it is.
+**Design: approved 2026-11-30, then extended with animals and compost.** Next: review the
+[scaffold plan](docs/superpowers/plans/2026-11-30-scaffold.md), then build it.
 
 ## Phases
 
@@ -29,26 +29,29 @@ After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 
 - [x] Private GitHub repo `TARUN-A27/food-surplus-ai`
 - [x] Design doc drafted
 - [x] `CLAUDE.md`, `automate.md`, `skill.md`, `plan.md`, `fixlog.md`
-- [x] `product.md`, `requirement.md`, `design.md` and screen mockups (drafts)
-- [ ] Design approved
+- [x] `product.md`, `requirement.md`, `design.md` and screen mockups
+- [x] Design approved
 - [x] Amrit (`Amrit-NR`) added as collaborator
 - [ ] Scaffold: `pyproject.toml`, folders, one passing test
 
 ## Phase 1: sample data and shelf-life
 
-- [ ] `data/make_synthetic.py`: about 30 donors, 20 NGOs, 8 vehicles
+- [ ] `data/make_synthetic.py`: donors, NGOs, animal shelters, compost units and vehicles,
+  with the counts in FR-23
 - [ ] CSV loaders that reject bad rows with a clear message
-- [ ] SQLite storage for batches, NGO needs and matches, seeded from the CSVs (database file
-  ignored by git)
-- [ ] Shelf-life lookup (category and temperature) giving an expiry deadline
+- [ ] SQLite storage for batches, receiver needs and matches, seeded from the CSVs (database
+  file ignored by git)
+- [ ] Shelf-life lookup (category, tier and temperature) giving an expiry deadline
+- [ ] Feed check (FR-25)
 
 Done when the sample data is in the database and every batch has a deadline.
 
 ## Phase 2: matching
 
-- [ ] PuLP model: capacity, receiving hours, deadline, diet, vehicle type, a batch split
-  across NGOs
+- [ ] PuLP model: tier, capacity, receiving hours, deadline, diet, vehicle type, a batch
+  split across receivers
 - [ ] Rejected and lapsed quantities go into the next run
+- [ ] Moving an expired batch down a tier, only after confirmation (FR-26)
 - [ ] Test that every match respects the constraints
 
 Done when that test passes on the sample data.
@@ -56,18 +59,21 @@ Done when that test passes on the sample data.
 ## Phase 3: routing
 
 - [ ] OR-Tools pickup-and-delivery routes for accepted matches
+- [ ] Compost only in waste vehicles
 
-Done when the sample set solves in under 10 s and every stop meets its deadline.
+Done when the sample set solves in under 10 s, every stop meets its deadline and no vehicle
+mixes compost with food.
 
 ## Phase 4: interfaces
 
-- [ ] Role menu: Supplier, NGO or Coordinator, then which supplier or NGO
-- [ ] Supplier: post surplus (with confirm), my donations
-- [ ] NGO: my needs, incoming food (accept, reject, confirm received)
+- [ ] Role menu: Supplier, Receiver or Coordinator, then which supplier or receiver
+- [ ] Supplier: post surplus (tier, feed check, confirm), my donations (move down a tier)
+- [ ] Receiver: my needs, incoming food (accept, reject, confirm received)
 - [ ] Coordinator: matches, routes
-- [ ] Waste-avoided counter from confirmed deliveries (CO2e only with a cited factor)
+- [ ] Waste-avoided counter per tier from confirmed deliveries (CO2e only with a cited factor)
 
-Done when one batch goes from supplier post to NGO receipt in the app and the counter moves.
+Done when one batch goes from supplier post to receiver receipt in the app and the counter
+moves.
 
 ## Phase 5: AI-2 text intake
 
@@ -88,7 +94,7 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
 - Batch passport: QR code, handoff timestamps, arrival photo check
 - Fine-tuned photo model
 - Learned shelf-life model
-- Tier 2 and Tier 3 routing
+- Special bulk-collection planning for compost
 
 ## Decisions
 
@@ -96,19 +102,22 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
 |---|---|
 | 2026-11-30 | First build is the matching core plus AI-1 and AI-2. |
 | 2026-11-30 | The GitHub repo is private. |
-| 2026-11-30 | Three interfaces (Supplier, NGO, Coordinator) in one app. No logins, no consumer interface. |
+| 2026-11-30 | Three interfaces in one app. No logins, no consumer interface. |
 | 2026-11-30 | SQLite for shared storage. |
 | 2026-11-30 | A new look for the screens, not a saved design system. Mockups are in Claude Design. |
+| 2026-11-30 | Design approved. Items marked *(proposed)* stay open. |
+| 2026-11-30 | Animals and compost join the first build in a light form. The NGO interface becomes Receiver. |
 
 ## Open questions
 
-1. Is the design approved?
+1. Trusted sources for the tier time windows and the feed check, including any rules on
+   feeding food waste to animals.
 2. Who takes which phases?
 3. Team workflow. Proposed: one branch per task, a pull request into `main`, reviewed by the
    other person.
 4. LLM provider for AI-2.
-5. Quantity unit: donors speak in meals, the waste counter reports kg. Which is canonical,
-   and what is the conversion?
+5. Quantity unit. Recommended now that animals and compost are in: kg, with meals shown for
+   people. What is the meals-to-kg conversion?
 6. CO2e: which emission factor, or leave it out?
-7. How long does an NGO have to answer before a match lapses? Proposed: 15 minutes.
+7. How long does a receiver have to answer before a match lapses? Proposed: 15 minutes.
 8. Which items marked *(proposed)* in `requirement.md` and `design.md` do we keep?

@@ -5,7 +5,8 @@ Mockups: the Claude Design canvas
 [Food Surplus Interfaces](https://claude.ai/artifact/J1snrGeLtmNnuFH9Zn5s1C) (private until
 its owner shares it).
 
-**Status: draft.** Items marked *(proposed)* have not been agreed.
+**Status: approved 2026-11-30, and extended the same day with animals and compost.** Items
+marked *(proposed)* have not been agreed.
 
 ## 1. Principles
 
@@ -16,9 +17,9 @@ its owner shares it).
 
 ## 2. Layout
 
-- **Sidebar:** role (Supplier, NGO, Coordinator), then which donor or NGO, then the "Sample
-  data" label.
-- **Main area:** one tab per screen, one column of content up to about 960 px wide. An NGO
+- **Sidebar:** role (Supplier, Receiver, Coordinator), then which donor or receiver, then the
+  "Sample data" label.
+- **Main area:** one tab per screen, one column of content up to about 960 px wide. A receiver
   opens on Incoming food.
 - **Phone:** the sidebar collapses (Streamlit's own behaviour) and rows stack.
 
@@ -43,6 +44,9 @@ Status and deadline chips carry words and an icon, never colour alone.
 | red | `#9B1C1C` on `#FDE5E5` | 6.8:1 | Deadline very close, Expired, Dropped |
 | green | `#0B5132` on `#DDF2E6` | 8.0:1 | Accepted, Received, Done |
 | sample | `#5B4300` on `#FFF4C2` | 8.4:1 | "Sample data" |
+
+The tier (People, Animals, Compost) is a plain outlined label, so it never looks like a
+status.
 
 Time thresholds *(proposed)*: grey above 60 minutes, orange from 30 to 60, red under 30.
 
@@ -84,13 +88,13 @@ textColor = "#14202B"
 
 | # | Screen | Shows | Main action | Empty or error state | FR |
 |---|---|---|---|---|---|
-| 1 | Supplier: Post surplus | Sentence box, photo upload, batch form, "Deliver by" | Confirm batch | A missing field is named next to it | 2 to 8 |
-| 2 | Supplier: My donations | Batches with status, who accepted, pickup time | none | "No donations yet. Post your first surplus." | 9 |
-| 3 | NGO: My needs | Capacity, diet accepted, receiving hours | Save needs | "Set your needs to start getting offers." | 10 |
-| 4 | NGO: Incoming food | Offers with deadline and travel time; accepted food | Accept | "No offers right now." | 11 to 13 |
-| 5 | Coordinator: Matches | Open batches, match results, unmatched food | Run matching | "No open batches." | 14 to 17, 21 |
-| 6 | Coordinator: Routes | Stops per vehicle with arrival against deadline; dropped matches | Plan routes | "Nothing accepted yet." | 18, 19 |
-| 7 | Coordinator: Impact | Kg kept out of landfill, meals, deliveries | none | Zero, with "Counts confirmed deliveries only" | 20 |
+| 1 | Supplier: Post surplus | Sentence box, photo upload, tier choice, batch form, feed check for animals, "Deliver by" | Confirm batch | A missing field or tick is named next to it | 2 to 8, 24, 25, 27 |
+| 2 | Supplier: My donations | Batches with tier, status, who accepted, pickup time; missed deadlines | none | "No donations yet. Post your first surplus." | 9, 26 |
+| 3 | Receiver: My needs | Receiver type, capacity, diet (NGOs), receiving hours | Save needs | "Set your needs to start getting offers." | 10 |
+| 4 | Receiver: Incoming food | Offers with tier, deadline and travel time; accepted food | Accept | "No offers right now." | 11 to 13 |
+| 5 | Coordinator: Matches | Open batches, match results by tier, unmatched food | Run matching | "No open batches." | 14 to 17, 21 |
+| 6 | Coordinator: Routes | Stops per vehicle (food or waste) with arrival against deadline; dropped matches | Plan routes | "Nothing accepted yet." | 18, 19 |
+| 7 | Coordinator: Impact | Total kg kept out of landfill; people, animals and compost | none | Zero, with "Counts confirmed deliveries only" | 20 |
 
 The route map (FR-22) is not drawn in the mockups.
 
@@ -99,7 +103,10 @@ The route map (FR-22) is not drawn in the mockups.
 | Say | Meaning |
 |---|---|
 | Supplier | A donor (code and data say `donor`) |
+| Receiver | An NGO, animal shelter or compost unit |
+| People, Animals, Compost | The three tiers |
 | Deliver by | The expiry deadline |
+| Move to animals, Move to compost | Moving a batch down a tier |
 | Suggested, 62% sure | An AI suggestion, to be checked |
 | No answer | A lapsed offer |
 | Sample data | Synthetic data |

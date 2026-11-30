@@ -1,8 +1,9 @@
 # Food Surplus AI
 
-Matches surplus food from kitchens and events to NGOs before it expires, plans the pickup
-routes, and counts the waste avoided. MoFPI social-impact student project: Python, PuLP,
-OR-Tools, Streamlit. The repo is shared by more than one person.
+Matches surplus food from kitchens and events to NGOs, animal shelters and compost units
+before it expires, plans the pickup routes, and counts the waste avoided. MoFPI social-impact
+student project: Python, PuLP, OR-Tools, Streamlit. The repo is shared by more than one
+person.
 
 @automate.md
 
@@ -27,8 +28,11 @@ OR-Tools, Streamlit. The repo is shared by more than one person.
 - A person confirms every batch and every match.
 - Models only suggest, and the screen shows their confidence. A person decides whether food
   is safe.
-- Every match respects NGO capacity and receiving hours, veg / non-veg diet, vehicle type and
-  expiry deadline.
+- Every match respects the batch's tier, the receiver's capacity and receiving hours, veg /
+  non-veg diet, vehicle type and expiry deadline.
+- Food goes to animals only after the donor's feed check, and moves down a tier only when a
+  person confirms.
+- Compost travels only in waste vehicles, which carry nothing else.
 - The app runs end to end with no API key.
 - Keys live in `.env`, which git ignores.
 - Photos are of food only and stay on the local machine.

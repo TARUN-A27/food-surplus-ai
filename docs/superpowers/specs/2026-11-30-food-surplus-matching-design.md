@@ -1,15 +1,17 @@
 # Surplus Food Redistribution Matching - Design
 
 Date: 2026-11-30
-Status: DRAFT, awaiting approval. No product code until approved.
+Status: approved 2026-11-30, and extended the same day with tiers 2 and 3. The open
+items at the end are not yet decided.
 Source spec: [gemini-code-1796016613835.md](../../../gemini-code-1796016613835.md)
 
 ## Intent and why
 
 Cooked food has a 2-4 hour safe window. Today, donors and NGOs coordinate by
 phone and chat, so food often spoils before a vehicle arrives. This project
-matches donor batches to NGOs before they expire, plans the pickup route, and
-shows how much food was kept out of landfill.
+matches donor batches to receivers before they expire, plans the pickup route,
+and shows how much food was kept out of landfill. Food that cannot go to people
+goes to animals or compost.
 
 Two AI pieces make the intake faster and more reliable than a self-reported
 checklist:
@@ -22,45 +24,61 @@ checklist:
 ## Interfaces
 
 One Streamlit app with three interfaces. The user picks a role from a menu, then which
-supplier or NGO they are. There are no logins.
+supplier or receiver they are. There are no logins.
 
 | Interface | Used by | Screens |
 |---|---|---|
-| Supplier | Hotels, kitchens, event organisers | Post surplus (form, sentence or photo); My donations (status, pickup time) |
-| NGO | Shelters, community kitchens | My needs (capacity, veg / non-veg, receiving hours); Incoming food (accept, reject, confirm received) |
+| Supplier | Hotels, kitchens, event organisers | Post surplus (form, sentence or photo, tier); My donations (status, pickup time, move down a tier) |
+| Receiver | NGOs, animal shelters, compost or bio-gas units | My needs (capacity, receiving hours, diet for NGOs); Incoming food (accept, reject, confirm received) |
 | Coordinator | The team running the service | Matches; Routes; Waste-avoided counter |
 
 "Supplier" is the donor in the brief; code and data say `donor`. There is no consumer
-interface: the people who eat the food get it through the NGO. Screens and look:
+interface: those who eat the food get it through the receiver. Screens and look:
 [design.md](../../../design.md).
 
 How a batch moves through the app:
 
-1. The supplier posts a batch and confirms it.
+1. The supplier posts a batch, picks its tier and confirms it.
 2. The coordinator runs matching.
-3. The NGO accepts or rejects each match. Rejected or unanswered quantity goes into the
-   next run.
+3. The receiver accepts or rejects each match. Rejected or unanswered quantity goes into
+   the next run.
 4. Accepted matches get pickup routes.
-5. The NGO confirms what it received. Only confirmed deliveries count as waste avoided.
+5. The receiver confirms what it received. Only confirmed deliveries count as waste
+   avoided.
+6. A batch past its deadline can move down a tier, once the supplier confirms.
+
+## Tiers
+
+| Tier | Receiver | Extra rules |
+|---|---|---|
+| `people` | NGO | Insulated vehicle for perishables; veg / non-veg match |
+| `animals` | Animal shelter | Donor's feed check |
+| `compost` | Compost or bio-gas unit | Waste vehicles only |
+
+Deadlines come from the shelf-life table, per category and tier. Tier time windows and
+the feed check are listed in requirement.md and still need a trusted source.
 
 ## Goals
 
-1. Seed a SQLite database with donors, NGOs and vehicles from synthetic CSV files.
-2. Turn each batch into a record with category, quantity, prep time, diet and
-   expiry deadline (shelf-life lookup).
-3. Match batches to NGOs with PuLP. Constraints: capacity, NGO receiving hours,
-   travel time within the remaining shelf-life, diet compatibility, insulated
-   vehicle for perishables. Allow a batch to split across NGOs.
-4. Plan pickup-and-delivery routes with OR-Tools for accepted matches.
-5. Streamlit app with the Supplier, NGO and Coordinator interfaces.
+1. Seed a SQLite database with donors, receivers and vehicles from synthetic CSV files.
+2. Turn each batch into a record with tier, category, quantity, prep time, diet and
+   expiry deadline (shelf-life lookup per tier).
+3. Match batches to receivers with PuLP. Constraints: tier, capacity, receiving hours,
+   travel time within the remaining shelf-life, diet compatibility, insulated vehicle
+   for perishable food for people. Allow a batch to split across receivers.
+4. Plan pickup-and-delivery routes with OR-Tools for accepted matches, keeping compost
+   in waste vehicles.
+5. Streamlit app with the Supplier, Receiver and Coordinator interfaces.
 6. AI-1: photo to suggested category and diet, with a confidence score.
 7. AI-2: text to structured batch fields, with a rule-based fallback.
+8. Tiers: a feed check before food goes to animals, and moving an expired batch down a
+   tier only after a person confirms.
 
 ## Non-goals (first build)
 
 - Live traffic, GPS tracking, mid-route flash-diversion.
 - Learned shelf-life model. Lookup table only.
-- Tier 2 and Tier 3 routing logic. Tier is a label on the batch only.
+- Special bulk-collection planning for compost, and automatic tier changes.
 - Payments, real user accounts, real NGO verification.
 - A consumer or driver interface. The coordinator shares the route list.
 - Spoilage detection from photos. Photos only give category and diet.
@@ -68,9 +86,10 @@ How a batch moves through the app:
 ## Anti-goals
 
 - The system must never accept food automatically. A human confirms every batch
-  (the supplier) and every match (the NGO).
-- The AI never declares food safe. It only suggests a category and flags
-  low confidence for human review.
+  (the supplier) and every match (the receiver).
+- The system never moves food to another tier on its own.
+- The AI never declares food safe and never picks the tier. It only suggests a category
+  and flags low confidence for human review.
 - No photos of people are stored. Food photos stay on the local machine.
 
 ## Constraints
@@ -112,24 +131,33 @@ How a batch moves through the app:
 | SQLite file | Comes with Python; every browser on one server shares it | **Pick** |
 | Hosted database | Works across servers, needs an account, keys and network | Later, if deployed for real |
 
+**Tiers**
+
+| Option | Trade-off | Pick |
+|---|---|---|
+| Label only | Almost no work, but animals and compost never receive anything | No |
+| Light form: tier rules in the same matching and routing | One engine, more fields and screens | **Pick** |
+| Full idea: bulk compost runs, automatic downgrade, diversion mid-trip | Closest to the idea, needs live data and much more work | Later or never |
+
 ## Architecture
 
 ```
 intake/      photo_classifier.py   (AI-1, CLIP zero-shot)
              text_parser.py        (AI-2, LLM or regex fallback)
-             shelf_life.py         (category + temperature lookup)
+             shelf_life.py         (category, tier and temperature lookup)
+             feed_check.py         (rules before food goes to animals)
 match/       assignment.py         (PuLP model)
 route/       routing.py            (OR-Tools pickup-delivery)
-impact/      counter.py            (kg diverted, meals, CO2e with cited factor)
+impact/      counter.py            (kg per tier, meals, CO2e with cited factor)
 store/       db.py                 (SQLite, seeded from the CSVs)
-ui/          supplier.py, ngo.py, coordinator.py
+ui/          supplier.py, receiver.py, coordinator.py
 data/        sample_*.csv, make_synthetic.py
 app.py       Streamlit entry point and role menu
 tests/       one small test per module
 ```
 
 Data flow: intake -> batch record in SQLite -> shelf-life deadline -> PuLP matching ->
-NGO accepts -> OR-Tools routes -> NGO confirms receipt -> impact counter.
+receiver accepts -> OR-Tools routes -> receiver confirms receipt -> impact counter.
 
 ## Success criteria
 
@@ -143,8 +171,10 @@ Listed in [requirement.md](../../../requirement.md), section 7.
 - No real donor data. Mitigation: synthetic data, clearly labelled as such.
 - Impact numbers (CO2e) need a cited emission factor, or they are left out.
 - No logins, so anyone using the app can act as any role. Acceptable for a demo only.
-- An NGO that never answers uses up the food's shelf-life. Mitigation: the match lapses
-  after a time limit and the quantity is matched again.
+- A receiver that never answers uses up the food's shelf-life. Mitigation: the match
+  lapses after a time limit and the quantity is matched again.
+- Unsafe animal feed could harm animals. Mitigation: the donor's feed check, with rules
+  from a trusted source.
 
 ## Left to the builder (my calls, to check)
 
@@ -152,9 +182,13 @@ Listed in [requirement.md](../../../requirement.md), section 7.
   cite the source in the code comment.
 - Travel time: haversine distance at an assumed 25 km/h average.
 - Streamlit layout: role menu in the sidebar, one tab per screen.
+- The supplier, not the coordinator, confirms moving a batch down a tier.
+- Food vehicles carry both food for people and food for animals. Waste vehicles carry
+  compost only.
 
-## Open items for approval
+## Open items
 
-- Approve this approach (AI-1 CLIP zero-shot, AI-2 LLM with regex fallback).
 - Which LLM provider to use for AI-2. Default: decide at build time, env var key.
-- How long an NGO has to answer before a match lapses. Proposed: 15 minutes.
+- How long a receiver has to answer before a match lapses. Proposed: 15 minutes.
+- Trusted sources for the tier time windows and the feed check, including rules on
+  feeding food waste to animals.
