@@ -14,6 +14,15 @@ rediscovers them.
 
 ---
 
+### 2026-11-30: OR-Tools read a crashing travel callback as zero time (Claude)
+- **Symptom:** on the sample data every planned stop fell on the same minute and the solver
+  reported a cost of 0, while small test cases looked right.
+- **Root cause:** the Python transit callback raised for the routes' shared end node, which has
+  no place. OR-Tools did not report the error and used 0.
+- **Fix:** travel and load are passed as tables (`RegisterTransitMatrix`,
+  `RegisterUnaryTransitVector` in `route/routing.py`), not Python callbacks.
+- **Verify:** `tests/test_route_runs.py::test_the_sample_data_is_planned_within_every_rule_in_under_ten_seconds`
+
 ### 2026-11-30: stored names were drawn as Markdown (Claude)
 - **Symptom:** a donor name holding Markdown showed bold text and links, and could load a
   remote image. Escaping it still left bare web addresses clickable.

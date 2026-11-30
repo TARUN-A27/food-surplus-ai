@@ -20,8 +20,9 @@ uv run streamlit run app.py              # app
 - Time is timezone-aware, in India Standard Time (`intake.units.IST`). Durations are in
   minutes, distances in km.
 - Quantities are stored in kg. Convert meals with `intake/units.py`.
-- Screens write through `store/actions.py` and read through `store/queries.py`; `ui/` only
-  draws. A refused action raises a `ValueError` worded for the person.
+- Screens write through `store/actions.py`, `match/runs.py` and `route/runs.py`, and read
+  through `store/queries.py`; `ui/` only draws. A refused action raises a `ValueError` worded
+  for the person.
 - Show stored names with `st.text` or a table, so they are never read as Markdown or links.
   Show amounts with `ui.common.quantity`.
 - The app opens `data/app.db`, or the file named in `FOOD_DB`, and creates a missing one from

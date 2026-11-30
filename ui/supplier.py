@@ -123,12 +123,18 @@ def _donations(conn, donor_id, now):
             status_chip(batch["status"])
             if batch["status"] == "open":
                 deadline_chip(batch["deadline"], now)
-                st.caption("Pickup time: not planned yet.")
+                if not any(
+                    m["status"] == "accepted" and m["vehicle_id"] for m in matches[batch["id"]]
+                ):
+                    st.caption("Pickup time: not planned yet.")
             for match in matches[batch["id"]]:
                 tier = TIER_OF_RECEIVER[match["receiver_type"]]
                 # st.text: a stored name is never read as Markdown or turned into a link.
                 st.text(f"{match['receiver_name']}: {quantity(match['quantity_kg'], tier)}")
                 status_chip(match["status"])
+                if match["status"] == "accepted" and match["pickup_at"]:
+                    pickup = clock(datetime.fromisoformat(match["pickup_at"]), now)
+                    st.text(f"Pickup {pickup}, {match['vehicle_name']}")
             if batch["status"] == "expired" and batch["tier"] != "compost":
                 _move(conn, batch, now)
 

@@ -7,10 +7,10 @@ Last updated: 2026-11-30.
 
 ## Current focus
 
-Phase 4's screens are built: a batch goes from a supplier's post through matching to a
-receiver's receipt, and the waste counter moves. Next: Phase 3, routes, which also fills the
-Routes tab. The tier hours, the feed check and 0.4 kg per meal are unverified placeholders
-(open question 1).
+Phases 0 to 4 are built: a batch goes from a supplier's post through matching, acceptance
+and pickup routes to a receiver's receipt, and the waste counter moves. Next: AI intake,
+Phases 5 and 6. The tier hours, the feed check, 0.4 kg per meal and 5 minutes of loading are
+unverified placeholders (open question 1).
 
 ## Phases
 
@@ -19,8 +19,8 @@ Routes tab. The tier hours, the feed check and 0.4 kg per meal are unverified pl
 | 0 | Repo, project docs, design approval, scaffold | done |
 | 1 | Sample data and shelf-life | done |
 | 2 | Matching (PuLP) | done |
-| 3 | Routing (OR-Tools) | **ACTIVE** |
-| 4 | Three interfaces and waste counter | done, except the Routes tab |
+| 3 | Routing (OR-Tools) | done |
+| 4 | Three interfaces and waste counter | done |
 | 5 | AI-2: text intake | planned |
 | 6 | AI-1: photo recognition | planned |
 
@@ -63,14 +63,27 @@ Done when that test passes on the sample data.
 ## Phase 3: routing
 
 Matching only checks that one vehicle could reach in time, with one load per vehicle; routes
-must confirm each accepted match.
+confirm each accepted match. Rules and choices:
+[routing design](docs/superpowers/specs/2026-11-30-routing-design.md).
 
-- [ ] OR-Tools pickup-and-delivery routes for accepted matches
-- [ ] Compost only in waste vehicles
-- [ ] The Coordinator's Routes tab, and pickup times on My donations
+- [x] OR-Tools pickup-and-delivery routes for accepted matches
+- [x] Compost only in waste vehicles
+- [x] The Coordinator's Routes tab, and pickup times on My donations
 
 Done when the sample set solves in under 10 s, every stop meets its deadline and no vehicle
 mixes compost with food.
+
+Known gaps from the Phase 3 review, none of which breaks a route rule:
+
+- The route search is a quick method: it favours people's food but does not prove its plan is
+  the best.
+- A run of a couple of hundred deliveries can reach the 8 s limit, and what it leaves out is
+  dropped. An action taken during a run over 5 s can fail with "database is locked".
+- Loading time counts once for each delivery, even for several picked up together.
+- Matching still allows one load per vehicle, so it can offer less than several trips carry.
+- A receiver is not told when an accepted delivery is dropped; it leaves Incoming food.
+- After the last delivery is confirmed, the Routes tab says "Nothing accepted yet."
+- Pressing Plan routes twice quickly leaves the message "0 deliveries planned."
 
 ## Phase 4: interfaces
 
@@ -132,6 +145,8 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
 | 2026-11-30 | Quantities are stored in kg, and food for people is also shown in meals. Until sources arrive, the idea's time windows and 0.4 kg per meal are used, marked unverified. |
 | 2026-11-30 | Matching: people before animals when vehicles are short, and a receiver that refused a batch is not offered it again *(both proposed)*. |
 | 2026-11-30 | The screens (Phase 4) are built before routing (Phase 3), so the flow can be shown early. |
+| 2026-11-30 | Routes keep planned stops: a later run adds work only after each vehicle's last planned stop. |
+| 2026-11-30 | Routing allows 5 minutes to load or unload, drops what no vehicle can serve, and leaves a receiver that opens over 3 hours away to a later run *(all proposed)*. |
 
 ## Open questions
 

@@ -72,8 +72,8 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | FR-15 | Matching may split a batch across receivers. No offer is smaller than half a meal, 0.2 kg *(proposed)* | Must |
 | FR-16 | Matching delivers as much food to people as it can, then as much food overall, then prefers shorter distances *(proposed)* | Must |
 | FR-17 | Food from rejected, lapsed and dropped matches returns to the batch for the next run, and is not offered to the same receiver again *(the second part is proposed)* | Must |
-| FR-18 | The coordinator plans pickup-and-delivery routes for accepted matches, within vehicle capacity and deadlines. Compost travels only in waste vehicles, which carry nothing else | Must |
-| FR-19 | An accepted match that no route can serve in time is shown to the coordinator and marked `dropped` *(proposed)* | Should |
+| FR-18 | The coordinator plans pickup-and-delivery routes for accepted matches, within vehicle capacity and deadlines. Compost travels only in waste vehicles, which carry nothing else. A later run keeps the times already planned. Loading and unloading take 5 minutes each *(proposed)* | Must |
+| FR-19 | An accepted match that no route can serve in time is shown to the coordinator and marked `dropped` *(proposed)*. One whose receiver opens more than 3 hours from now, or that fits only a later opening, waits for a later run *(proposed)* | Should |
 | FR-20 | A waste-avoided counter adds up received quantity for each tier (kg, plus meals for people), and CO2e only with a cited factor | Must |
 | FR-21 | The coordinator sees why an open batch has no match *(proposed)* | Could |
 | FR-22 | A map on the Routes screen *(proposed)* | Could |
