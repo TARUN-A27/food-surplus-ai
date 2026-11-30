@@ -1,0 +1,9 @@
+id,name,capacity_kg,insulated,use,start_lat,start_lon
+1,Sample Van 1,120,1,food,12.92207,77.53011
+2,Sample Van 2,120,1,food,12.94829,77.58038
+3,Sample Van 3,200,1,food,12.90027,77.61915
+4,Sample Van 4,200,0,food,12.90735,77.57902
+5,Sample Van 5,120,0,food,13.01969,77.53208
+6,Sample Van 6,80,0,food,12.92203,77.58638
+7,Sample Truck 1,500,0,waste,12.92096,77.58862
+8,Sample Truck 2,300,0,waste,12.9625,77.65242

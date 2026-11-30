@@ -46,8 +46,10 @@ a SQLite database. Non-goals are in [product.md](product.md).
 | `animals` | Plain rice, rotis, bread or peels that pass the feed check | Animal shelter | 6 to 18 hours |
 | `compost` | Spoiled, oily or spiced food, and scraps | Compost or bio-gas unit | 24 to 72 hours |
 
-The examples, time windows and feed check come from the original idea. They need a trusted
-source before use, including any rules on feeding food waste to animals.
+The examples, time windows and feed check come from the original idea and are unverified. They
+need a trusted source before real use, including any rules on feeding food waste to animals.
+Until then, cooked meals, gravy or dairy, cut fruit and scraps take the shortest window of
+their tier, bread and produce the longest, and chilled storage adds nothing.
 
 ## 4. Functional requirements
 
@@ -75,7 +77,7 @@ source before use, including any rules on feeding food waste to animals.
 | FR-20 | A waste-avoided counter adds up received quantity for each tier (kg, plus meals for people), and CO2e only with a cited factor | Must |
 | FR-21 | The coordinator sees why an open batch has no match *(proposed)* | Could |
 | FR-22 | A map on the Routes screen *(proposed)* | Could |
-| FR-23 | The database is seeded from synthetic CSV files: about 30 donors, 20 NGOs and 8 vehicles, plus 5 animal shelters, 3 compost units, and 2 of the vehicles for waste *(those three counts are proposed)*. Bad rows are rejected with a clear message | Must |
+| FR-23 | The database is seeded from synthetic CSV files: about 30 donors, 20 NGOs and 8 vehicles, plus 5 animal shelters, 3 compost units, and 2 of the vehicles for waste *(those three counts are proposed)*, and 15 sample batches. Bad rows are rejected with a clear message | Must |
 | FR-24 | Every batch has a tier chosen by the donor. No model chooses it | Must |
 | FR-25 | An `animals` batch needs a feed check ticked by the donor: no onion, garlic, chocolate or mould, and not heavily oiled or spiced. Food that fails it can only go to compost | Must |
 | FR-26 | A batch past its deadline can be moved down a tier (to `animals` or `compost`) when the donor *(who confirms is proposed)* confirms it. A move to `animals` needs FR-25. The app never moves food by itself | Must |
@@ -91,8 +93,10 @@ source before use, including any rules on feeding food waste to animals.
 | Batch | donor, tier, category, diet, quantity, cooked time, storage, feed check, expiry deadline, status |
 | Match | batch, receiver, quantity, status, received quantity |
 
-Food vehicles carry both `people` and `animals` batches *(proposed)*. The main quantity unit is
-an open question; kg is recommended, with meals shown for people.
+Food vehicles carry both `people` and `animals` batches *(proposed)*. Quantities are stored in
+kg; food for people is also shown in meals, at 0.4 kg per meal (unverified). The categories
+are `cooked_meal`, `gravy_dairy`, `cut_fruit`, `bread`, `produce` and `scraps`, and scraps go
+only to compost.
 
 ## 6. Non-functional requirements
 

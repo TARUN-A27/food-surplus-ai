@@ -7,16 +7,17 @@ Last updated: 2026-11-30.
 
 ## Current focus
 
-The scaffold is built: the app opens with the three roles and no features yet. Next: Phase 1.
-It needs answers to open questions 1 (tier sources) and 5 (quantity unit).
+Phase 1 is built: sample data in SQLite, expiry deadlines and the feed check. Next: Phase 2,
+matching. The tier hours, the feed check and 0.4 kg per meal are unverified placeholders (open
+question 1).
 
 ## Phases
 
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Repo, project docs, design approval, scaffold | done |
-| 1 | Sample data and shelf-life | **ACTIVE** |
-| 2 | Matching (PuLP) | planned |
+| 1 | Sample data and shelf-life | done |
+| 2 | Matching (PuLP) | **ACTIVE** |
 | 3 | Routing (OR-Tools) | planned |
 | 4 | Three interfaces and waste counter | planned |
 | 5 | AI-2: text intake | planned |
@@ -36,17 +37,19 @@ After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 
 
 ## Phase 1: sample data and shelf-life
 
-- [ ] `data/make_synthetic.py`: donors, NGOs, animal shelters, compost units and vehicles,
-  with the counts in FR-23
-- [ ] CSV loaders that reject bad rows with a clear message
-- [ ] SQLite storage for batches, receiver needs and matches, seeded from the CSVs (database
+- [x] `data/make_synthetic.py`: donors, NGOs, animal shelters, compost units, vehicles and
+  sample batches, with the counts in FR-23
+- [x] CSV loading that rejects bad rows with a clear message
+- [x] SQLite storage for batches, receiver needs and matches, seeded from the CSVs (database
   file ignored by git)
-- [ ] Shelf-life lookup (category, tier and temperature) giving an expiry deadline
-- [ ] Feed check (FR-25)
+- [x] Shelf-life lookup (category, tier and storage) giving an expiry deadline
+- [x] Feed check (FR-25)
 
 Done when the sample data is in the database and every batch has a deadline.
 
 ## Phase 2: matching
+
+Read the PuLP 4 entry in `fixlog.md` first.
 
 - [ ] PuLP model: tier, capacity, receiving hours, deadline, diet, vehicle type, a batch
   split across receivers
@@ -107,17 +110,16 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
 | 2026-11-30 | A new look for the screens, not a saved design system. Mockups are in Claude Design. |
 | 2026-11-30 | Design approved. Items marked *(proposed)* stay open. |
 | 2026-11-30 | Animals and compost join the first build in a light form. The NGO interface becomes Receiver. |
+| 2026-11-30 | Quantities are stored in kg, and food for people is also shown in meals. Until sources arrive, the idea's time windows and 0.4 kg per meal are used, marked unverified. |
 
 ## Open questions
 
-1. Trusted sources for the tier time windows and the feed check, including any rules on
-   feeding food waste to animals.
+1. Trusted sources for the tier time windows, the feed check and 0.4 kg per meal, including
+   any rules on feeding food waste to animals.
 2. Who takes which phases?
 3. Team workflow. Proposed: one branch per task, a pull request into `main`, reviewed by the
    other person.
 4. LLM provider for AI-2.
-5. Quantity unit. Recommended now that animals and compost are in: kg, with meals shown for
-   people. What is the meals-to-kg conversion?
-6. CO2e: which emission factor, or leave it out?
-7. How long does a receiver have to answer before a match lapses? Proposed: 15 minutes.
-8. Which items marked *(proposed)* in `requirement.md` and `design.md` do we keep?
+5. CO2e: which emission factor, or leave it out?
+6. How long does a receiver have to answer before a match lapses? Proposed: 15 minutes.
+7. Which items marked *(proposed)* in `requirement.md` and `design.md` do we keep?
