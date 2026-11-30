@@ -6,6 +6,7 @@ from intake.photo_classifier import (
     DIET_PHRASES,
     SIZE_KG,
     SIZE_PHRASES,
+    Suggestion,
     suggest,
 )
 from intake.text_parser import Detail
@@ -67,3 +68,13 @@ def test_a_clear_photo_also_guesses_a_size_with_its_kg_range():
 def test_every_size_has_a_phrase_and_a_range():
     assert set(SIZE_PHRASES) == set(SIZE_KG)
     assert all(low < high for low, high in SIZE_KG.values())
+
+
+@pytest.mark.parametrize("confidence, sure", [(0.7, False), (0.8, True)])
+def test_one_line_decides_between_filling_the_form_and_asking_for_a_check(confidence, sure):
+    got = Suggestion("bread", "non_veg", "small", confidence, confidence, 0.9)
+
+    assert got.needs_review is not sure
+    assert (got.category_detail.value == "bread") is sure  # it never fills and says "not sure"
+    assert (got.diet_detail.value == "non_veg") is sure
+    assert got.category_detail.guess == (None if sure else "bread")

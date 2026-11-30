@@ -1,6 +1,8 @@
+from pathlib import Path
+
 import pytest
 
-from intake.measure_photos import load_labels, measure, report
+from intake.measure_photos import Photo, load_labels, measure, report, select
 from intake.photo_classifier import CATEGORY_PHRASES, DIET_PHRASES, SIZE_PHRASES
 
 
@@ -43,7 +45,7 @@ def test_the_report_gives_the_measured_numbers(labels):
     assert "Photos scored: 4" in text
     assert "Category top-1 accuracy: 2 of 4 (50%)" in text
     assert "Diet accuracy: 3 of 4 (75%)" in text
-    assert "Flagged for review (confidence under 60%): 1 of 4 (25%)" in text
+    assert "Flagged for review (confidence under 75%): 1 of 4 (25%)" in text
     assert "Wrong and not flagged: 1 of 4 (25%)" in text
     assert "cooked_meal -> gravy_dairy: 1" in text
     assert "b.jpg: category cooked_meal -> gravy_dairy (100%)" in text
@@ -87,3 +89,12 @@ def test_a_file_without_the_needed_columns_is_refused(tmp_path):
 
     with pytest.raises(ValueError, match="needs the columns file, category, diet"):
         load_labels(path)
+
+
+def test_the_two_halves_split_every_category_and_diet_without_overlap():
+    photos = [Photo(Path(f"{i:02d}.jpg"), "bread", "veg", None) for i in range(1, 6)]
+    photos += [Photo(Path(f"{i:02d}.jpg"), "bread", "non_veg", None) for i in range(6, 9)]
+    tune, test = select(photos, "tune"), select(photos, "test")
+
+    assert [p.file.name for p in tune] == ["01.jpg", "02.jpg", "03.jpg", "06.jpg", "07.jpg"]
+    assert [p.file.name for p in test] == ["04.jpg", "05.jpg", "08.jpg"]
