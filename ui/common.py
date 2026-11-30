@@ -39,6 +39,11 @@ ICONS = {
 }
 
 
+def card(key: str):
+    """A bordered card; its key lets the stylesheet draw it (ui/style.py)."""
+    return st.container(border=True, key=f"card_{key}")
+
+
 def kilograms(kg: float) -> str:
     kg = round(kg, 1)
     return f"{kg:,.0f} kg" if kg >= 1000 else f"{kg:g} kg"
@@ -74,10 +79,21 @@ def time_left(deadline: datetime, now: datetime) -> tuple[str, str]:
     return words, "red" if minutes < 30 else "orange" if minutes <= 60 else "gray"
 
 
+def is_urgent(deadline: str, now: datetime) -> bool:
+    """Close enough to the deadline to be drawn as urgent (design.md: under 30 minutes)."""
+    return time_left(datetime.fromisoformat(deadline), now)[1] == "red"
+
+
 def deadline_chip(deadline: str, now: datetime) -> None:
     moment = datetime.fromisoformat(deadline)
     words, colour = time_left(moment, now)
     st.badge(f"Deliver by {clock(moment, now)}, {words}", color=colour, icon=ICONS[colour])
+
+
+def time_left_chip(moment: datetime, now: datetime) -> None:
+    """Only the time left, where the deadline itself is already shown large."""
+    words, colour = time_left(moment, now)
+    st.badge(sentence(words), color=colour, icon=ICONS[colour])
 
 
 def status_chip(status: str) -> None:

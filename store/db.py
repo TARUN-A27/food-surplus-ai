@@ -4,6 +4,7 @@ Build the demo database: uv run python -m store.db
 """
 
 import csv
+import os
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta
@@ -12,6 +13,7 @@ from pathlib import Path
 from data.make_synthetic import COLUMNS
 from intake import shelf_life
 from intake.units import IST
+from store import cloud
 
 
 def _one_of(column, values):
@@ -43,10 +45,14 @@ def _clock(column):
 
 NAME = "name TEXT NOT NULL CONSTRAINT named CHECK (name <> '')"
 
+LOGIN_ROLES = ("supplier", "receiver", "driver", "coordinator", "admin")
+
 # Dropped children first, because of the foreign keys.
 SCHEMA = (
+    "DROP TABLE IF EXISTS users",
     "DROP TABLE IF EXISTS matches",
     "DROP TABLE IF EXISTS batches",
+    "DROP TABLE IF EXISTS vehicle_positions",
     "DROP TABLE IF EXISTS vehicles",
     "DROP TABLE IF EXISTS receivers",
     "DROP TABLE IF EXISTS donors",
@@ -71,6 +77,13 @@ SCHEMA = (
         insulated INTEGER NOT NULL CONSTRAINT valid_insulated CHECK (insulated IN (0, 1)),
         use {_one_of("use", ("food", "waste"))},
         {_place("start_")}
+    ) STRICT""",
+    # The latest GPS position a driver's phone sent: one row per vehicle, never a trail.
+    f"""CREATE TABLE vehicle_positions (
+        vehicle_id INTEGER PRIMARY KEY REFERENCES vehicles (id),
+        {_place()},
+        {_number("accuracy_m", "accuracy_m >= 0", "valid_accuracy")},
+        seen_at TEXT NOT NULL
     ) STRICT""",
     f"""CREATE TABLE batches (
         id INTEGER PRIMARY KEY,
@@ -99,20 +112,47 @@ SCHEMA = (
         received_at TEXT,
         vehicle_id INTEGER REFERENCES vehicles (id),
         pickup_at TEXT,
-        deliver_at TEXT
+        deliver_at TEXT,
+        picked_up_at TEXT
+    ) STRICT""",
+    # Demo logins for the hosted app (store/auth.py). party_id is the donor, receiver or
+    # vehicle the account acts for, so it has no foreign key: it points at three tables.
+    f"""CREATE TABLE users (
+        id INTEGER PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE CONSTRAINT named_user CHECK (username <> ''),
+        role {_one_of("role", LOGIN_ROLES)},
+        party_id INTEGER,
+        password_hash TEXT NOT NULL,
+        failed_logins INTEGER NOT NULL DEFAULT 0,
+        locked_until TEXT,
+        CONSTRAINT party_for_role CHECK ((role IN ('coordinator', 'admin')) = (party_id IS NULL))
     ) STRICT""",
 )
 
 # Raise this when the tables change, so an older database is not used by mistake.
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 6
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
-def connect(path: str | Path) -> sqlite3.Connection:
-    conn = sqlite3.connect(path)
+def connect(target: str | Path):
+    """A SQLite file, or the Supabase database when `target` is a postgresql:// URL."""
+    if cloud.is_url(target):
+        return cloud.connect(str(target))
+    conn = sqlite3.connect(target)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
+
+
+def database_file(conn: sqlite3.Connection) -> str:
+    """The file this connection has open, so a screen can open its own."""
+    return conn.execute("PRAGMA database_list").fetchone()["file"]
+
+
+def describe(conn) -> str:
+    """Which database this is, for a screen: the file's name, or the Supabase host and schema."""
+    target = database_file(conn)
+    return cloud.describe(target) if cloud.is_url(target) else Path(target).name
 
 
 def create_schema(conn: sqlite3.Connection) -> None:
@@ -122,17 +162,24 @@ def create_schema(conn: sqlite3.Connection) -> None:
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
-def open_database(path: Path, now: datetime) -> sqlite3.Connection:
-    """Open the app's database, loading the sample data if the file does not exist."""
-    new = not path.exists()
-    conn = connect(path)
-    if new:
+def open_database(target: str | Path, now: datetime):
+    """Open the app's database, loading the sample data if there is none yet.
+
+    On SQLite that is a missing file; on Supabase it is a schema with no version recorded.
+    """
+    online = cloud.is_url(target)
+    new = False if online else not Path(target).exists()  # connecting would create the file
+    conn = connect(target)
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if new or (online and version == 0):
         seed(conn, DATA_DIR, now)
-    elif conn.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
+    elif version != SCHEMA_VERSION:
         conn.close()
-        raise ValueError(
-            f"{path.name} is from an older version. Rebuild it: uv run python -m store.db"
+        where = "The Supabase database" if online else Path(target).name
+        rebuild = "uv run --extra cloud --env-file .env python -m store.db" if online else (
+            "uv run python -m store.db"
         )
+        raise ValueError(f"{where} is from an older version. Rebuild it: {rebuild}")
     return conn
 
 
@@ -172,11 +219,11 @@ def _insert(conn, table, row, now):
     if table == "batches":
         values = _batch(values, now)
     columns = ", ".join(values)
-    marks = ", ".join(f":{column}" for column in values)
-    conn.execute(f"INSERT INTO {table} ({columns}) VALUES ({marks})", values)
+    marks = ", ".join("?" for _ in values)
+    conn.execute(f"INSERT INTO {table} ({columns}) VALUES ({marks})", list(values.values()))
 
 
-def seed(conn: sqlite3.Connection, data_dir: Path, now: datetime) -> None:
+def seed(conn, data_dir: Path, now: datetime) -> None:
     """Rebuild every table from data_dir/sample_*.csv, or change nothing at all."""
     problems = []
     conn.execute("BEGIN")
@@ -185,25 +232,34 @@ def seed(conn: sqlite3.Connection, data_dir: Path, now: datetime) -> None:
         for table, columns in COLUMNS.items():
             path = data_dir / f"sample_{table}.csv"
             for line, row in _rows(path, columns):
+                # A savepoint, so a refused row does not spoil the rows after it on Postgres.
+                conn.execute("SAVEPOINT before_row")
                 try:
                     _insert(conn, table, row, now)
                 except (ValueError, sqlite3.Error) as error:
+                    conn.execute("ROLLBACK TO before_row")
                     problems.append(f"{path.name} line {line}: {error}")
+                conn.execute("RELEASE before_row")
         if problems:
             raise ValueError("\n".join(problems))
     except BaseException:
         conn.rollback()
         raise
     conn.commit()
+    if hasattr(conn, "reset_ids"):  # Postgres: new rows continue after the loaded ids
+        conn.reset_ids()
+        conn.commit()
 
 
 def main() -> None:
-    with closing(connect(DATA_DIR / "app.db")) as conn:
+    """Rebuild FOOD_DB (the Supabase database, when it is a URL) or data/app.db."""
+    target = os.environ.get("FOOD_DB") or DATA_DIR / "app.db"
+    with closing(connect(target)) as conn:
         seed(conn, DATA_DIR, datetime.now(IST))
         for table in COLUMNS:
             total = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
             print(f"{table}: {total}")
-    print(f"Loaded {DATA_DIR / 'app.db'}")
+    print(f"Loaded {cloud.describe(target) if cloud.is_url(target) else target}")
 
 
 if __name__ == "__main__":

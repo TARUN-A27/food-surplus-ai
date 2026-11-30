@@ -14,6 +14,107 @@ rediscovers them.
 
 ---
 
+### 2026-12-01: a running Streamlit server kept an old copy of an edited module (Claude)
+- **Symptom:** after editing `ui/admin.py`, the app on Supabase still behaved like the old code:
+  the chosen tab was forgotten after a change, and a debug line I added never showed. Earlier a
+  new `SCHEMA_VERSION` in `store/db.py` made a running app call a rebuilt database "from an
+  older version".
+- **Root cause:** the server imports the modules a page uses once, and here its file watcher did
+  not reload them (the project is under OneDrive, on Windows). Not our code. It cost an hour of
+  chasing a layout cause that did not exist.
+- **Fix:** none in the code. Restart the server after editing a module under `store/`, `ui/`,
+  `route/` or `match/`, and prove the new code is live (a temporary caption) before judging
+  what the browser shows.
+- **Verify:** add `st.caption("DEBUG")` to the module and reload the page. If it does not
+  appear, the server is stale.
+
+### 2026-12-01: a refused action rolled back the test's own setup (Claude)
+- **Symptom:** a test inserted a batch and a match, called `manage.remove_batch` and expected a
+  refusal, then found the batch gone.
+- **Root cause:** the test's inserts were pending in sqlite3's implicit transaction. The refusal
+  was raised inside `with conn:`, which rolls back everything pending, not only its own
+  statements. The app is not affected: a screen has committed before its next action.
+- **Fix:** the test helpers commit after they insert, as the older ones do.
+- **Verify:** `uv run pytest tests/test_manage.py -k received_food`.
+
+### 2026-12-01: a query SQLite accepts, Postgres refuses (Claude)
+- **Symptom:** on Supabase, confirming a delivery raised `GroupingError: column "b.quantity_kg"
+  must appear in the GROUP BY clause or be used in an aggregate function`. SQLite ran it.
+- **Root cause:** `confirm_received` selected `b.quantity_kg - COALESCE(SUM(m.quantity_kg), 0)`
+  with no `GROUP BY`. SQLite lets a bare column sit beside an aggregate; Postgres does not.
+  Only the live test in `tests/test_cloud.py` could show it, since the other tests use SQLite.
+- **Fix:** `GROUP BY b.id` in `store/actions.py`. It is one row either way and valid on both.
+- **Verify:** `uv run --extra cloud --env-file .env pytest tests/test_cloud.py -k planned_route`.
+
+### 2026-12-01: the van was missing from the map, then the map would not follow it (Claude)
+- **Symptom:** on the supplier's and receiver's screens the map showed a huge dot, or only the
+  place and no van, or stayed on the first view while the van drove out of it. The role bar
+  also ran off the edge of a 375 px phone once the Driver role made it four.
+- **Root cause:** four things. `st.map` sizes dots in metres, so a van at the door got a dot as
+  big as the map. A Streamlit map keeps the view it first drew and ignores a new centre or zoom
+  sent later. Two pydeck layers without their own `id` both get the id `ScatterplotLayer`, so
+  only one is drawn. And the map's world is 512 px wide at zoom 0, not the 256 of OpenStreetMap's
+  scale, so a zoom worked out with 256 showed half the area and cut off the van.
+- **Fix:** `ui.live._map`: pydeck with a dot of fixed pixel size per layer and a layer `id` each,
+  a view centred on the stop, a zoom worked out from the van's distance (`_zoom`, with
+  `WORLD_PX = 512`), and a `key` that holds the zoom so the map is drawn again when the zoom
+  changes. The role buttons are smaller under 640 px (`ui/style.py`).
+- **Verify:** `test_the_map_zooms_in_as_the_van_nears_and_always_holds_the_van`. In a browser,
+  open a supplier with an accepted delivery while a van's position moves toward the pickup: both
+  dots stay in view and the map zooms in as the van nears. At 375 px all four roles show.
+
+### 2026-11-30: tapping a tier card's text chose nothing (Claude)
+- **Symptom:** on "Who is it for?", only the title line of each card chose it; its description
+  and edges did nothing.
+- **Root cause:** a radio option's `<label>` holds only the circle and title; the caption is its
+  sibling. Stretching the label over the card was not enough, because Streamlit draws captions
+  with `opacity`, which puts them above the stretched layer.
+- **Fix:** the label's `::after` covers the card with `z-index: 1` (`ui/style.py`).
+- **Verify:** in a browser, tap a card's description: that card becomes chosen.
+
+### 2026-11-30: a long name pushed amounts out of a table (Claude)
+- **Symptom:** with a 200-character name, Confirmed deliveries showed no quantity without
+  scrolling sideways.
+- **Root cause:** `st.dataframe` sizes a column to its longest value.
+- **Fix:** name columns are held to a medium width, and that table puts the amount first
+  (`ui/coordinator.py`).
+- **Verify:** `tests/test_app.py::test_a_long_name_cannot_push_the_amounts_out_of_a_table`
+
+### 2026-11-30: icons drawn with `st.html` vanished (Claude)
+- **Symptom:** the name's mark and the urgent offer's warning icon did not show; tests passed.
+- **Root cause:** `st.html` sanitises its HTML and removes inline `<svg>`.
+- **Fix:** icons are `<img>` tags holding the SVG as a data URI (`ui/style.py`).
+- **Verify:** `tests/test_style.py::test_icons_are_images_because_inline_svg_is_removed_from_the_page`
+
+### 2026-11-30: the saved photo model took 77 s to load without internet (Claude)
+- **Symptom:** with the network cut off, or behind an untrusted certificate, loading the
+  downloaded CLIP model took 77 s. Online, every load still sent requests to Hugging Face, and
+  the first use downloaded the weights twice.
+- **Root cause:** `from_pretrained` asks the Hub before using the saved copy and retries when it
+  cannot get through. transformers 5 also starts a background thread that fetches a safetensors
+  copy, even with `local_files_only=True`. Loading the saved copy alone has its own trap: with
+  the word files missing, `CLIPProcessor` loads anyway and reads every word as unknown.
+- **Fix:** load the saved copy alone, download only when it is missing or incomplete (the
+  tokenizer's size is checked), and set `DISABLE_SAFETENSORS_CONVERSION`
+  (`intake/clip_scorer.py`).
+- **Verify:** `tests/test_clip_scorer.py::test_a_saved_model_loads_without_asking_the_network`
+  and `::test_loading_leaves_no_request_running_in_the_background`
+
+### 2026-11-30: a photo switched food to veg (Claude)
+- **Symptom:** adding a photo filled veg even at 50% confidence, replaced non-veg from a typed
+  message or the supplier's own choice, and refilled a category as soon as it was cleared.
+- **Root cause:** each new photo wrote its top answer into the form whatever its confidence or
+  the field's content, and an empty category was rewritten on every rerun.
+- **Fix:** a photo fills only empty fields it is sure about, never veg, once per upload or
+  message (`ui/supplier.py`, `intake/photo_classifier.py`).
+- **Verify:** `tests/test_app.py::test_a_photo_never_replaces_what_the_supplier_chose`
+
+### 2026-11-30: phone photos saved sideways were read sideways (Claude)
+- **Symptom:** a photo with a rotation tag reached the model unrotated.
+- **Root cause:** Pillow opens the stored pixels and ignores the EXIF orientation tag.
+- **Fix:** `ImageOps.exif_transpose` in `intake/clip_scorer.py`.
+- **Verify:** `tests/test_clip_scorer.py::test_a_phone_photo_saved_sideways_is_turned_upright`
+
 ### 2026-11-30: the local model answered null for every quantity (Claude)
 - **Symptom:** with Ollama's `format` asking for `"type": ["number", "null"]`, qwen3 4B read
   the unit but returned no number, on every message.

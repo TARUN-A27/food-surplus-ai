@@ -81,7 +81,8 @@ the feed check are listed in requirement.md and still need a trusted source.
 - Special bulk-collection planning for compost, and automatic tier changes.
 - Payments, real user accounts, real NGO verification.
 - A consumer or driver interface. The coordinator shares the route list.
-- Spoilage detection from photos. Photos only give category and diet.
+- Spoilage detection from photos. Photos give category, diet and a rough size (a kg range,
+  only to warn about a typed quantity far off), nothing else.
 
 ## Anti-goals
 

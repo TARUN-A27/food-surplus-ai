@@ -1,6 +1,6 @@
-# Surplus Food Redistribution Matching (MoFPI)
+# sur⁺
 
-AI social impact project. Surplus food from kitchens, banquets and events is
+Surplus Food Redistribution Matching (MoFPI), an AI social impact project. Surplus food from kitchens, banquets and events is
 matched to NGOs, animal shelters and compost units before it spoils, with pickup
 routes and a waste-avoided counter.
 
@@ -8,8 +8,9 @@ routes and a waste-avoided counter.
 
 Design approved. On sample data the app covers the whole flow: post surplus, run matching,
 accept, plan pickup routes, confirm received, and count the waste avoided. A typed message
-can fill the post form, read by a model on the computer or by word rules. Photo intake is not
-built yet.
+can fill the post form, read by a model on the computer or by word rules. A photo can suggest
+the category and veg or non-veg, with the optional photo packages. The screens are black,
+white and grey ([design.md](design.md)).
 
 - Run it: commands in [skill.md](skill.md)
 - What to build: [requirement.md](requirement.md)

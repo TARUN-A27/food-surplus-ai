@@ -4,6 +4,10 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = ["streamlit", "pulp", "ortools"]
 
+[project.optional-dependencies]
+photo = ["torch", "transformers"]  # CLIP photo suggestions: uv sync --extra photo
+cloud = ["psycopg[binary]"]  # Supabase database: uv sync --extra cloud
+
 [dependency-groups]
 dev = ["pytest"]
 

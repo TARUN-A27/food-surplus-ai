@@ -1,115 +1,131 @@
-# Interface design: Food Surplus AI
+# Interface design: sur⁺
 
 How the screens look and behave. What they must do: [requirement.md](requirement.md).
 Mockups: the Claude Design canvas
-[Food Surplus Interfaces](https://claude.ai/artifact/J1snrGeLtmNnuFH9Zn5s1C) (private until
-its owner shares it).
+[sur⁺ Interfaces](https://claude.ai/artifact/J1snrGeLtmNnuFH9Zn5s1C) (private until its owner
+shares it). Why this look: the
+[redesign design doc](docs/superpowers/specs/2026-11-30-ledger-redesign-design.md).
 
-**Status: approved 2026-11-30, and extended the same day with animals and compost.** Items
-marked *(proposed)* have not been agreed.
+**Status: approved 2026-11-30, extended the same day with animals and compost, and redrawn the
+same day in the Ledger look.** Items marked *(proposed)* have not been agreed.
 
 ## 1. Principles
 
 1. **The deadline comes first.** Anything that shows food shows when it must arrive.
-2. **One main action per screen.**
+2. **One main action per screen.** On Incoming food, each offer has its own Accept.
 3. **A suggestion looks like a suggestion:** labelled, with its confidence, and editable.
 4. **Readable in a busy kitchen:** plain words, large controls, works on a phone.
+5. **One colour.** Black, white and grey. Urgency and status come from fill, weight, icon and
+   words.
 
 ## 2. Layout
 
-- **Sidebar:** role (Supplier, Receiver, Coordinator), then which donor or receiver, then the
-  "Sample data" label.
-- **Main area:** one tab per screen, one column of content up to about 960 px wide; the
-  Coordinator uses the full width for its tables. A receiver opens on Incoming food.
-- **Phone:** the sidebar collapses (Streamlit's own behaviour) and rows stack.
+- **Name:** sur⁺ ("surplus"), with a bowl-and-leaf mark. No "Food" in the name.
+- **Top bar** in place of a sidebar: the name, the role switch (Supplier, Receiver,
+  Driver, Coordinator, Admin), which supplier, receiver or vehicle, then "Sample data (synthetic)".
+  With logins on there is no role switch: the bar shows who is signed in, and Sign out. The role switch is
+  in view on every screen, and the bar wraps on a phone. Streamlit's Deploy button is hidden.
+- **Main area:** one tab per screen, each with one page title, in a centred column up to
+  1180 px. Two-column screens put the main task left and the summary or table right. A receiver
+  opens on Incoming food.
+- **Cards:** white, 14 px corners, a light edge. No shadows, gradients or emoji.
+- **Phone:** columns stack, and the four counts sit two to a row.
 
 ## 3. Colour
 
 | Token | Hex | Use | Contrast |
 |---|---|---|---|
-| primary | `#1D4ED8` | Main button, selected tab, links | 6.7:1 with white |
-| text | `#14202B` | Body text and headings | 16.5:1 on page |
-| muted | `#4A5967` | Help text and labels | 7.2:1 on page |
-| page | `#FFFFFF` | Background | |
-| panel | `#F3F5F7` | Sidebar and grouped areas | |
-| field border | `#7B8794` | Inputs | 3.7:1 on page |
-| divider | `#D5DCE3` | Lines between rows | decorative |
+| ink | `#111111` | Text, main button, urgent fill | 18.1:1 on ground |
+| muted | `#55585C` | Labels and steps | 7.2:1 on card |
+| ground | `#FAFAFA` | Page | |
+| card | `#FFFFFF` | Cards, inputs, top bar | |
+| soft | `#EFEFEF` | Chips | |
+| line | `#E4E4E4` | Card and table edges | decorative |
+| control | `#8A8F94` | Input and button borders | 3.3:1 on card |
 
-Status and deadline chips carry words and an icon, never colour alone.
+Help text is ink at 60%, 5.0:1 on a card. Streamlit's status colours are set to greys, so
+badges and alerts follow. Every chip has words and an icon.
 
-| Chip | Text on fill | Contrast | Used for |
-|---|---|---|---|
-| grey | `#2F3E4D` on `#E8ECF0` | 9.2:1 | Time to spare, Open, Offered, No answer, Rejected |
-| orange | `#7A3E00` on `#FFEDD1` | 7.3:1 | Deadline soon, a suggestion to check |
-| red | `#9B1C1C` on `#FDE5E5` | 6.8:1 | Deadline very close, Expired, Dropped |
-| green | `#0B5132` on `#DDF2E6` | 8.0:1 | Accepted, Received, Done |
-| sample | `#5B4300` on `#FFF4C2` | 8.4:1 | "Sample data" |
+| Chip | Text on fill | Contrast | Icon | Used for |
+|---|---|---|---|---|
+| black | white on `#111111` | 18.9:1 | error | Deadline very close, Expired, Dropped |
+| darker grey | `#111111` on `#D4D4D4` | 12.7:1 | warning | Deadline soon, a suggestion to check |
+| grey | `#3D3D3D` on `#EFEFEF` | 9.4:1 | clock | Time to spare, Open, Offered, No answer, Rejected |
+| grey | `#111111` on `#EFEFEF` | 16.4:1 | tick | Accepted, Received, Done |
 
-The tier (People, Animals, Compost) is a plain outlined label, so it never looks like a
-status.
+An offer under the "very close" line also gets a 2 px black edge and a black strip with a
+warning icon, the time left and the "Deliver by" time.
 
-Time thresholds *(proposed)*: grey above 60 minutes, orange from 30 to 60, red under 30.
+Time thresholds *(proposed)*: grey above 60 minutes, darker grey from 30 to 60, black under 30.
+
+The Coordinator's tables have no chips: deadlines and statuses there are plain words.
 
 ## 4. Type
 
-Atkinson Hyperlegible (400 and 700), chosen for legibility. It falls back to the default
-sans-serif when offline.
+Atkinson Hyperlegible Next (400, 500 and 700), chosen for legibility. It loads from Google
+Fonts and falls back to the default sans-serif when offline.
 
 | Role | Size |
 |---|---|
-| Hero number (one per screen) | 56 px |
-| Screen title | 28 px |
-| Section title | 20 px |
+| "Deliver by" time | 40 px |
+| Screen title (Impact's is the total) | 30 px |
+| The name | 24 px |
+| Section title | 18 px |
 | Body, inputs, tables | 16 px |
-| Help text | 14 px |
+| Help text and steps | 14 px |
 
-Numbers in table columns use tabular figures.
+Figures in the "Deliver by" time and the Impact legend are tabular.
 
 ## 5. Building it in Streamlit
 
-`.streamlit/config.toml`:
-
-```toml
-[theme]
-base = "light"
-primaryColor = "#1D4ED8"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F3F5F7"
-textColor = "#14202B"
-```
-
-- Font: set it in the theme, using the syntax of the installed Streamlit version.
-- Chips: Streamlit's badge element, if the installed version has it. Its built-in colours
-  stand in for the hex values above.
-- Hero number: custom Markdown, because the built-in metric is smaller than 48 px.
-- Icons: Streamlit's Material icons. No emoji.
-- Names from the database are drawn as plain text or in tables, never inside Markdown.
-- Impact figures sit two per row, so long totals are not cut off.
+- `.streamlit/config.toml` holds the theme: colours, font, corner sizes, heading sizes, and a
+  minimal toolbar.
+- `ui/style.py` holds the CSS and the few fixed HTML pieces (name, steps, strip, "Deliver by",
+  share bar). CSS finds our widgets by the `st-key-…` class of a keyed container, and some
+  Streamlit parts by their `data-testid`, which an upgrade can rename. Check the screens after
+  upgrading.
+- Icons inside those pieces are images, because `st.html` removes inline SVG. Elsewhere,
+  Streamlit's Material icons.
+- That HTML holds fixed words, numbers and times only, escaped. Names from the database are
+  drawn as plain text or in tables, never inside HTML or Markdown.
+- The three posting steps are all drawn on every run, and CSS hides two, so no field loses its
+  value.
+- Tables hold name columns to a medium width, so amounts stay in view; opening a cell shows the
+  whole name. Confirmed deliveries puts the amount before the names.
 
 ## 6. Screens
 
 | # | Screen | Shows | Main action | Empty or error state | FR |
 |---|---|---|---|---|---|
-| 1 | Supplier: Post surplus | Message box with Fill the form, photo upload, tier choice, batch form, feed check for animals, "Deliver by" | Confirm batch | A missing field or tick is named next to it | 2 to 8, 24, 25, 27 |
-| 2 | Supplier: My donations | 20 batches, open ones first, with tier, status, who accepted, pickup time and vehicle; missed deadlines | none | "No donations yet. Post your first surplus." | 9, 26 |
-| 3 | Receiver: My needs | Receiver type, capacity, diet (NGOs), receiving hours | Save needs | "Set your needs to start getting offers." | 10 |
-| 4 | Receiver: Incoming food | Offers with tier, deadline and travel time; accepted food | Accept | "No offers right now." | 11 to 13 |
-| 5 | Coordinator: Matches | Open batches, match results by tier, unmatched food | Run matching | "No open batches." | 14 to 17, 21 |
-| 6 | Coordinator: Routes | Each vehicle's stops (time, pick up or drop off, place, food, quantity, deliver by); waiting and dropped matches | Plan routes | "Nothing accepted yet." | 18, 19 |
-| 7 | Coordinator: Impact | Total kg kept out of landfill; people, animals and compost | none | Zero, with "Counts confirmed deliveries only" | 20 |
+| 1 | Supplier: Post surplus | Three steps beside "Your batch so far" (below it on a phone): **Who it's for** (three large choices); **The food** (message box, photo, category, diet, quantity, cooked at, storage); **Check and confirm** (the large "Deliver by", the tier's ticks) | Continue, then Confirm batch | Continue names everything missing; a refused batch says why | 2 to 8, 24, 25, 27, 28 |
+| 2 | Supplier: My donations | 20 batches, open ones first, as cards two to a row: tier, status, deadline, who has it, pickup time and vehicle; the move-down box on a missed one | none | "No donations yet. Post your first surplus." | 9, 26 |
+| 3 | Receiver: Incoming food | Offers as cards, nearest deadline first, with food, donor, travel time and time to answer; beside them "On the way" and "Your needs today" | Accept (Reject beside it); Confirm received | "No offers right now." | 11 to 13 |
+| 4 | Receiver: My needs | Receiver type, capacity, diet (NGOs), receiving hours, in one card | Save needs | A refused value says why | 10 |
+| 5 | Coordinator: Matches | Headline of batches needing an offer; counts of Waiting, Offered, On the way and Expired; food not offered yet; offers and deliveries | Run matching | "Everything open has been offered." and "No offers yet. Run matching." | 14 to 17 |
+| 6 | Coordinator: Routes | A card per vehicle with its stops (time, pick up or drop off, place, food, quantity, deliver by); waiting and dropped | Plan routes | "Nothing accepted yet." | 18, 19 |
+| 7 | Coordinator: Impact | Total kept out of landfill; a bar and figures for people, animals and compost; confirmed deliveries | none | "0 kg kept out of landfill", "Nothing confirmed yet." | 20 |
+| 8 | Sign in (hosted app) | A username and a password, nothing else | Sign in | "Wrong username or password.", "Too many wrong tries. Try again in 5 min." | 33 |
+| 9 | Driver: Your stops | Share my location (start and stop), then the vehicle's stops in order | Start sharing; Picked up | "No stops planned for this vehicle. The coordinator plans routes." | 29 to 32 |
+| 10 | Admin: Overview | Counts of donors, receivers, vehicles, batches, matches and accounts, what is in each, and a CSV download for each data table | none | none | 34 |
+| 11 | Admin: Donors, Receivers, Vehicles | The rows as a table, then Add and Change or remove (fields that cannot change now are greyed out and named; removing needs a tick) | Add; Save changes | A refused change says why; "No donors yet." | 34, 36 |
+| 12 | Admin: Accounts | Every account with its role, what it acts for and whether it is locked; make an account, a new password (shown once), unlock, remove | Make account | "No accounts yet." | 35 |
+| 13 | Admin: Food and matches | Batches and offers, newest first; remove a batch; drop an offer or delivery | none | "No batches yet.", "Nothing offered yet." | 34 |
 
-The route map (FR-22) is not drawn in the mockups.
+Why a batch has no match (FR-21) and the route map (FR-22) are not built.
 
 ## 7. Words
 
 | Say | Meaning |
 |---|---|
+| sur⁺ | The app |
 | Supplier | A donor (code and data say `donor`) |
 | Receiver | An NGO, animal shelter or compost unit |
+| Admin | A person who manages the data and the accounts |
 | People, Animals, Compost | The three tiers |
 | Deliver by | The expiry deadline |
+| Continue, Back | Moving between the posting steps |
 | Move to animals, Move to compost | Moving a batch down a tier |
-| Suggested | A field filled from the message, to be checked |
+| Suggested | A field filled from the message or photo, to be checked |
 | Not sure, please choose | A field left empty, with a guess if there is one |
 | No answer | A lapsed offer |
 | Sample data | Synthetic data |
@@ -120,5 +136,11 @@ Only the person confirming speaks about safety: screens never call food safe on 
 
 - Text contrast at least 4.5:1, control borders at least 3:1.
 - Status and urgency never depend on colour alone.
-- Touch targets at least 44 px high.
-- Every input has a visible label, and everything works from the keyboard.
+- Touch targets at least 44 px high (Streamlit's dropdown list rows are 40 px).
+- A whole tier card chooses its tier.
+- Every input has a visible label (the top bar's role switch and picker show their choice
+  instead), and everything works from the keyboard, with a visible focus ring.
+- Motion: a press shrinks a button slightly, and a new step fades in (180 ms). With reduced
+  motion set, nothing moves.
+- Phone: pulling down does not reload (a reload loses a half-filled form), and tapping a field
+  does not zoom the page. Tested in a browser's phone view, not yet on a real phone.
