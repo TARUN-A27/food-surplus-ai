@@ -7,15 +7,15 @@ Last updated: 2026-11-30.
 
 ## Current focus
 
-**Design: approved 2026-11-30, then extended with animals and compost.** Next: review the
-[scaffold plan](docs/superpowers/plans/2026-11-30-scaffold.md), then build it.
+The scaffold is built: the app opens with the three roles and no features yet. Next: Phase 1.
+It needs answers to open questions 1 (tier sources) and 5 (quantity unit).
 
 ## Phases
 
 | Phase | Scope | Status |
 |---|---|---|
-| 0 | Repo, project docs, design approval, scaffold | **ACTIVE** |
-| 1 | Sample data and shelf-life | planned |
+| 0 | Repo, project docs, design approval, scaffold | done |
+| 1 | Sample data and shelf-life | **ACTIVE** |
 | 2 | Matching (PuLP) | planned |
 | 3 | Routing (OR-Tools) | planned |
 | 4 | Three interfaces and waste counter | planned |
@@ -32,7 +32,7 @@ After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 
 - [x] `product.md`, `requirement.md`, `design.md` and screen mockups
 - [x] Design approved
 - [x] Amrit (`Amrit-NR`) added as collaborator
-- [ ] Scaffold: `pyproject.toml`, folders, one passing test
+- [x] Scaffold: `pyproject.toml`, folders, app shell, passing tests
 
 ## Phase 1: sample data and shelf-life
 
