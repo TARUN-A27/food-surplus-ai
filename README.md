@@ -6,8 +6,9 @@ routes and a waste-avoided counter.
 
 ## Status
 
-Design approved. No product code yet.
+Design approved. The app opens with the three roles; no features yet.
 
+- Run it: commands in [skill.md](skill.md)
 - What to build: [requirement.md](requirement.md)
 - Plan and open questions: [plan.md](plan.md)
 - Original idea: [gemini-code-1796016613835.md](gemini-code-1796016613835.md)
@@ -18,7 +19,7 @@ Design approved. No product code yet.
 - OR-Tools (routing) and PuLP (matching)
 - Streamlit (UI)
 
-## Planned first build (not started)
+## Planned first build
 
 1. Load donors, receivers and vehicles from CSV (synthetic sample data).
 2. Shelf-life lookup by food category, tier and temperature gives an expiry deadline.

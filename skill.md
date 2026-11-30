@@ -5,12 +5,8 @@ skill.
 
 ## Commands
 
-**Planned:** none of these work until the Phase 0 scaffold exists. Delete this line when they
-do.
-
 ```bash
 uv sync                                  # install dependencies (Python 3.12)
-uv run python data/make_synthetic.py     # rebuild the sample CSVs
 uv run pytest                            # tests
 uv run streamlit run app.py              # app
 ```
