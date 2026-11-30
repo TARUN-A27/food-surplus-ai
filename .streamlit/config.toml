@@ -1,4 +1,5 @@
 [server]
+address = "localhost"  # no login and a photo upload: only this computer may reach the app. A phone demo needs --server.address 0.0.0.0
 maxUploadSize = 20  # MB. A phone photo is a few MB; the default of 200 is far more than a food photo needs.
 
 [theme]

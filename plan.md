@@ -150,6 +150,7 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
 | 2026-11-30 | Quantities are stored in kg, and food for people is also shown in meals. Until sources arrive, the idea's time windows and 0.4 kg per meal are used, marked unverified. |
 | 2026-11-30 | Matching: people before animals when vehicles are short, and a receiver that refused a batch is not offered it again *(both proposed)*. |
 | 2026-11-30 | The screens (Phase 4) are built before routing (Phase 3), so the flow can be shown early. |
+| 2026-11-30 | The app listens on localhost only (`.streamlit/config.toml`): it has no login and now takes photo uploads. A phone demo needs `--server.address 0.0.0.0`. |
 
 ## Open questions
 
@@ -162,6 +163,3 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
 5. CO2e: which emission factor, or leave it out?
 6. How long does a receiver have to answer before a match lapses? Proposed: 15 minutes.
 7. Which items marked *(proposed)* in `requirement.md` and `design.md` do we keep?
-8. Should other devices reach the app? It has no login, and `streamlit run` listens on the
-   whole network. Proposed: set `server.address` to `localhost`, unless a phone demo needs the
-   network.
