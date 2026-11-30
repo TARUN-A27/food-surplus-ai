@@ -22,7 +22,7 @@ Routes tab. The tier hours, the feed check and 0.4 kg per meal are unverified pl
 | 3 | Routing (OR-Tools) | **ACTIVE** |
 | 4 | Three interfaces and waste counter | done, except the Routes tab |
 | 5 | AI-2: text intake | planned |
-| 6 | AI-1: photo recognition | planned |
+| 6 | AI-1: photo recognition | started: suggestion logic done, CLIP model and screen pending |
 
 After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 and 3.
 
@@ -106,8 +106,14 @@ Done when quantity, category and diet are scored by hand on 10 sample phrases an
 
 ## Phase 6: AI-1 photo recognition
 
-- [ ] CLIP zero-shot category and veg / non-veg, with confidence
-- [ ] Low confidence goes to a person
+- [x] Suggestion logic (`intake/photo_classifier.py`): phrases for each category and diet,
+  a confidence from the scores, and a review flag below 0.6. Tested with a stand-in scorer.
+- [ ] The CLIP scorer itself: needs torch and a model download, which we have not added
+- [ ] Photo upload on Post surplus: fills the form, shows the confidence, and a low one
+  asks the person to check
+- [ ] About 50 hand-labelled food photos (none exist yet), and the measured top-1 accuracy
+
+The phrases and the 0.6 threshold are unverified placeholders until the photo set scores them.
 
 Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured.
 
