@@ -1,12 +1,18 @@
 import pytest
 
 from intake import shelf_life
-from intake.photo_classifier import CATEGORY_PHRASES, DIET_PHRASES, suggest
+from intake.photo_classifier import (
+    CATEGORY_PHRASES,
+    DIET_PHRASES,
+    SIZE_KG,
+    SIZE_PHRASES,
+    suggest,
+)
 
 
-def favouring(category, diet, margin=10.0):
-    """A stand-in for CLIP that scores the two named phrases above the rest."""
-    favoured = {CATEGORY_PHRASES[category], DIET_PHRASES[diet]}
+def favouring(category, diet, size="medium", margin=10.0):
+    """A stand-in for CLIP that scores the named phrases above the rest. size=None favours none."""
+    favoured = {CATEGORY_PHRASES[category], DIET_PHRASES[diet], SIZE_PHRASES.get(size)}
     return lambda image, phrases: [margin if p in favoured else 0.0 for p in phrases]
 
 
@@ -37,3 +43,14 @@ def test_a_scorer_that_returns_the_wrong_count_is_refused():
 
 def test_every_category_has_a_phrase():
     assert set(CATEGORY_PHRASES) == set(shelf_life.CATEGORIES)
+
+
+def test_a_clear_photo_also_guesses_a_size_with_its_kg_range():
+    got = suggest(b"photo", favouring("bread", "veg", size="small"))
+    assert got.size == "small" and got.size_confidence > 0.99
+    assert got.kg_range == SIZE_KG["small"]
+
+
+def test_every_size_has_a_phrase_and_a_range():
+    assert set(SIZE_PHRASES) == set(SIZE_KG)
+    assert all(low < high for low, high in SIZE_KG.values())

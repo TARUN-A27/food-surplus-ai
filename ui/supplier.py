@@ -1,4 +1,5 @@
 import importlib.util
+import math
 from collections import defaultdict
 from datetime import datetime, timedelta
 
@@ -7,7 +8,7 @@ import streamlit as st
 from intake import shelf_life
 from intake.clip_scorer import clip_scores
 from intake.feed_check import required_ticks
-from intake.photo_classifier import suggest
+from intake.photo_classifier import CONFIDENCE, suggest
 from intake.units import IST, kg_to_meals, meals_to_kg
 from match.runs import move_down
 from store import actions, queries
@@ -18,6 +19,7 @@ from ui.common import (
     TIER_OF_RECEIVER,
     clock,
     deadline_chip,
+    kilograms,
     quantity,
     sentence,
     status_chip,
@@ -89,7 +91,32 @@ def _photo():
     )
     if result.needs_review:
         st.warning("Not sure about this photo. Check the category and diet yourself.")
+    if result.size_confidence >= CONFIDENCE:
+        st.caption(f"Size guess: about {_kg_range(*result.kg_range, in_meals=False)}.")
     return result, fresh
+
+
+def _kg_range(low, high, in_meals):
+    if math.isinf(high):
+        kg, meals = f"{kilograms(low)} or more", f"{kg_to_meals(low)} meals or more"
+    else:
+        kg = f"{low:g} to {kilograms(high)}"
+        meals = f"{kg_to_meals(low)} to {kg_to_meals(high)} meals"
+    return f"{kg} ({meals})" if in_meals else kg
+
+
+def _check_size(suggestion, amount, in_meals):
+    """Warn when the typed quantity is far from the photo's rough size. It never blocks."""
+    kg = meals_to_kg(amount) if in_meals else amount
+    low, high = suggestion.kg_range
+    if suggestion.size_confidence < CONFIDENCE or low <= kg <= high:
+        return
+    typed = f"{amount:g} meals ({kilograms(kg)})" if in_meals else kilograms(kg)
+    fits = _kg_range(low, high, in_meals)
+    st.warning(
+        f"The photo looks like about {fits}, but you entered {typed}."
+        f" Upload a different photo, or change the quantity to {fits}."
+    )
 
 
 def _post(conn, donor_id, now):
@@ -121,6 +148,8 @@ def _post(conn, donor_id, now):
         max_value=kg_to_meals(limit) if in_meals else float(limit),
         value=None, step=1 if in_meals else 1.0, key=f"quantity_{tier}",
     )
+    if suggestion and amount is not None:
+        _check_size(suggestion, amount, in_meals)
     earlier = (now - timedelta(minutes=30)).time().replace(second=0, microsecond=0)
     st.session_state.setdefault("cooked", earlier)
     cooked = st.time_input("Cooked at", key="cooked", step=60)

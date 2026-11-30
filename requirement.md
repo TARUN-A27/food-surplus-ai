@@ -82,6 +82,7 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | FR-25 | An `animals` batch needs a feed check ticked by the donor: no onion, garlic, chocolate or mould, and not heavily oiled or spiced. Food that fails it can only go to compost | Must |
 | FR-26 | A batch past its deadline can be moved down a tier (to `animals` or `compost`) when the donor *(who confirms is proposed)* confirms it. A move needs the new tier's ticks (FR-25, FR-27). The app never moves food by itself | Must |
 | FR-27 | `animals` and `compost` batches need a tick that packaging and cutlery are removed *(proposed)* | Should |
+| FR-28 | A photo also gives a rough size (small, medium or large, as a kg range). A typed quantity outside that range shows a warning that asks for a different photo or a quantity in the range. The supplier can still post, so a person decides *(proposed)* | Should |
 
 ## 5. Data
 

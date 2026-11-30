@@ -117,6 +117,11 @@ Done when quantity, category and diet are scored by hand on 10 sample phrases an
   waits for the Compost tier. Without the `photo` extra it says how to turn it on. Uploads are
   capped at 20 MB (`.streamlit/config.toml`). Seen working in the running app on two drawn
   cards; the first photo took about 2 minutes while the model loaded, the next under 8 s.
+- [x] Rough size from the photo (FR-28): small, medium or large, as a kg range (0.4 to 3, 2 to
+  30, 20 and up; placeholders). A typed quantity outside it warns under the quantity box and
+  names the range in kg (and meals for people); the supplier can still post. A size guess under
+  0.6 confidence says nothing. Its accuracy is unmeasured: CLIP has no sense of scale, so it
+  needs the labelled photos too.
 - [ ] About 50 hand-labelled food photos (none exist yet), and the measured top-1 accuracy
 
 The phrases and the 0.6 threshold are unverified placeholders until the photo set scores them.

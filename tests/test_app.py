@@ -251,3 +251,51 @@ def test_without_the_photo_extra_the_screen_says_how_to_turn_it_on(database, mon
     app = start("Supplier")
 
     assert any("uv sync --extra photo" in c.value for c in app.caption)
+
+
+def test_a_quantity_far_from_the_photos_size_warns_with_a_range_but_can_still_be_posted(
+    database, photo
+):
+    photo(favouring("bread", "veg", size="small"))
+    app = start("Supplier")
+    assert any("Size guess: about 0.4 to 3 kg" in c.value for c in app.caption)
+
+    app.number_input(key="quantity_people").set_value(200).run()  # 200 meals is 80 kg
+    [warning] = [w.value for w in app.warning]
+    assert "you entered 200 meals (80 kg)" in warning
+    assert "0.4 to 3 kg (1 to 8 meals)" in warning
+    assert "Upload a different photo" in warning
+
+    app.checkbox(key="tick_people_0").check()
+    app.button(key="confirm_batch").click().run()  # a person decides: the warning does not block
+    assert app.success
+    assert saved(database, "SELECT quantity_kg FROM batches")[0] == 80.0
+
+
+def test_too_little_for_a_large_photo_is_named_in_kg(database, photo):
+    photo(favouring("scraps", "veg", size="large"))
+    app = start("Supplier")
+    app.radio(key="tier").set_value("compost").run()
+    app.number_input(key="quantity_compost").set_value(5.0).run()
+
+    assert [w.value for w in app.warning] == [
+        "The photo looks like about 20 kg or more, but you entered 5 kg. "
+        "Upload a different photo, or change the quantity to 20 kg or more."
+    ]
+
+
+def test_a_quantity_inside_the_photos_range_gets_no_warning(database, photo):
+    photo(favouring("bread", "veg", size="small"))
+    app = start("Supplier")
+    app.number_input(key="quantity_people").set_value(5).run()  # 5 meals is 2 kg
+
+    assert not app.warning
+
+
+def test_an_unsure_size_says_nothing_about_the_quantity(database, photo):
+    photo(favouring("bread", "veg", size=None))
+    app = start("Supplier")
+    app.number_input(key="quantity_people").set_value(200).run()
+
+    assert not app.warning
+    assert not any("Size guess" in c.value for c in app.caption)

@@ -29,6 +29,14 @@ DIET_PHRASES = {
     "veg": "a photo of a vegetarian dish",
     "non_veg": "a photo of a chicken, mutton, fish or egg dish",
 }
+# A photo cannot measure food: this is only a rough size, to catch a typed quantity that is far
+# off. The kg ranges are placeholders; they overlap, so a quantity near an edge is not flagged.
+SIZE_PHRASES = {
+    "small": "a photo of a single plate or a small bowl of food",
+    "medium": "a photo of several plates or a tray of food",
+    "large": "a photo of a big pot, a heap or many trays of food",
+}
+SIZE_KG = {"small": (0.4, 3), "medium": (2, 30), "large": (20, math.inf)}
 CONFIDENCE = 0.6
 
 Scorer = Callable[[bytes, list[str]], list[float]]
@@ -38,12 +46,18 @@ Scorer = Callable[[bytes, list[str]], list[float]]
 class Suggestion:
     category: str
     diet: str
+    size: str
     category_confidence: float
     diet_confidence: float
+    size_confidence: float
 
     @property
     def needs_review(self) -> bool:
         return min(self.category_confidence, self.diet_confidence) < CONFIDENCE
+
+    @property
+    def kg_range(self) -> tuple[float, float]:
+        return SIZE_KG[self.size]
 
 
 def _pick(image: bytes, scorer: Scorer, phrases: dict[str, str]) -> tuple[str, float]:
@@ -58,4 +72,7 @@ def _pick(image: bytes, scorer: Scorer, phrases: dict[str, str]) -> tuple[str, f
 def suggest(image: bytes, scorer: Scorer) -> Suggestion:
     category, category_confidence = _pick(image, scorer, CATEGORY_PHRASES)
     diet, diet_confidence = _pick(image, scorer, DIET_PHRASES)
-    return Suggestion(category, diet, category_confidence, diet_confidence)
+    size, size_confidence = _pick(image, scorer, SIZE_PHRASES)
+    return Suggestion(
+        category, diet, size, category_confidence, diet_confidence, size_confidence
+    )
