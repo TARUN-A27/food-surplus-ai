@@ -8,6 +8,7 @@ from intake.photo_classifier import (
     SIZE_PHRASES,
     suggest,
 )
+from intake.text_parser import Detail
 
 
 def favouring(category, diet, size="medium", margin=10.0):
@@ -21,6 +22,18 @@ def test_a_clear_photo_suggests_its_category_and_diet():
     assert (got.category, got.diet) == ("bread", "veg")
     assert got.category_confidence > 0.99 and got.diet_confidence > 0.99
     assert not got.needs_review
+
+
+def test_a_photo_fills_only_what_it_is_sure_of_and_never_veg():
+    veg = suggest(b"photo", favouring("bread", "veg"))
+    assert veg.category_detail == Detail("bread")
+    assert veg.diet_detail == Detail(guess="veg")  # never filled, however sure
+    meat = suggest(b"photo", favouring("cooked_meal", "non_veg"))
+    assert meat.diet_detail == Detail("non_veg")
+    maybe_meat = suggest(b"photo", favouring("bread", "non_veg", margin=0.1))
+    assert maybe_meat.diet_detail == Detail(guess="non_veg")
+    toss_up = suggest(b"photo", lambda image, phrases: [0.0] * len(phrases))
+    assert toss_up.category_detail == Detail(guess="cooked_meal")
 
 
 def test_a_toss_up_goes_to_a_person():

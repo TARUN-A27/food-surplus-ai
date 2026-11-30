@@ -145,14 +145,16 @@ Known gaps from the Phase 5 review:
   `photo` extra (`uv sync --extra photo`). The first call downloads the model (about 600 MB).
   Run only on a generated picture so far, never on food photos. Its test runs only where the
   model is already downloaded, and takes about 50 s.
-- [x] Photo upload on Post surplus (`ui/supplier.py`): fills the category and diet, shows the
-  confidence, and a low one asks the person to check. It never picks the tier. A scraps photo
-  waits for the Compost tier. Without the `photo` extra it says how to turn it on. Uploads are
+- [x] Photo upload on Post surplus (`ui/supplier.py`): fills only empty fields it is sure
+  about (0.6 or more), never veg, so it never replaces a typed message or the person's choice.
+  It shows the confidence, and a low one asks the person to check. It never picks the tier. A
+  scraps photo is offered on the Compost tier. Without the `photo` extra it says how to turn it on. Uploads are
   capped at 20 MB (`.streamlit/config.toml`). Seen working in the running app on two drawn
   cards; the first photo took about 2 minutes while the model loaded, the next under 8 s.
 - [x] Rough size from the photo (FR-28): small, medium or large, as a kg range (0.4 to 3, 2 to
-  30, 20 and up; placeholders). A typed quantity outside it warns under the quantity box and
-  names the range in kg (and meals for people); the supplier can still post. A size guess under
+  30, 20 and up; placeholders). A typed quantity outside it warns under the quantity box,
+  names the range in kg (and meals for people) and asks the supplier to check; they can
+  still post. A size guess under
   0.6 confidence says nothing. Its accuracy is unmeasured: CLIP has no sense of scale, so it
   needs the labelled photos too.
 - [x] The accuracy script (`intake/measure_photos.py`): scores the photos listed in
@@ -196,6 +198,14 @@ the model must pick one of the phrases and has no "not food" answer, so a confid
 The diet phrases name no "no meat", because CLIP ignores negation: with it, MUTTON BIRYANI was
 called veg at 0.96. On six words drawn on cards (not photos) the diet was then right 5 of 6;
 DAL RICE was called non-veg at 0.93. Only the labelled photos can say how it does on food.
+
+Open after the review of 2026-11-30:
+
+- A team member has to check the photo labels: the plan asks for hand-labelled photos, and
+  Claude set these. The result above was also measured before phone rotation tags were read,
+  so run the script again.
+- The review used a stand-in for the model. The photo form has not been tried with the real
+  model since the fixes.
 
 Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured.
 

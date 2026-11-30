@@ -316,8 +316,9 @@ def test_a_quantity_far_from_the_photos_size_warns_with_a_range_but_can_still_be
     [warning] = [w.value for w in app.warning]
     assert "you entered 200 meals (80 kg)" in warning
     assert "0.4 to 3 kg (1 to 8 meals)" in warning
-    assert "Upload a different photo" in warning
+    assert warning.endswith("Please check the quantity.")  # it never says what to change it to
 
+    app.radio(key="diet").set_value("veg")  # a photo never fills veg
     app.checkbox(key="tick_people_0").check()
     app.button(key="confirm_batch").click().run()  # a person decides: the warning does not block
     assert app.success
@@ -331,8 +332,7 @@ def test_too_little_for_a_large_photo_is_named_in_kg(database, photo):
     app.number_input(key="quantity_compost_kg").set_value(5.0).run()
 
     assert [w.value for w in app.warning] == [
-        "The photo looks like about 20 kg or more, but you entered 5 kg. "
-        "Upload a different photo, or change the quantity to 20 kg or more."
+        "The photo suggests about 20 kg or more, but you entered 5 kg. Please check the quantity."
     ]
 
 
@@ -382,8 +382,7 @@ def test_a_kg_quantity_is_checked_against_the_photo_in_kg(database, photo):
     app.number_input(key="quantity_people_kg").set_value(80.0).run()
 
     assert [w.value for w in app.warning] == [
-        "The photo looks like about 0.4 to 3 kg, but you entered 80 kg."
-        " Upload a different photo, or change the quantity to 0.4 to 3 kg."
+        "The photo suggests about 0.4 to 3 kg, but you entered 80 kg. Please check the quantity."
     ]
 
 
@@ -489,13 +488,67 @@ def test_a_message_fills_both_units_so_switching_unit_keeps_the_suggestion(datab
     assert suggested(app) == 2  # the category and the quantity
 
 
-def test_a_photo_after_a_message_changes_the_category_but_keeps_the_amount(database, photo):
+def test_a_photo_after_a_message_keeps_what_the_message_filled(database, photo):
     app = fill(start("Supplier"), "30 plates chicken rice")
     photo(favouring("bread", "veg", size="small"))
     app.run()
 
-    assert values(app, "people") == ("bread", "veg", 30)
-    assert any("The photo looks like about 0.4 to 3 kg" in w.value for w in app.warning)
+    assert values(app, "people") == ("cooked_meal", "non_veg", 30)
+    assert any("The photo suggests about 0.4 to 3 kg" in w.value for w in app.warning)
+
+
+def unsure_photo(image, phrases):
+    return [0.0] * len(phrases)  # every phrase as likely as the next
+
+
+def test_an_unsure_photo_fills_nothing_and_shows_its_guesses(database, photo):
+    photo(unsure_photo)
+    app = start("Supplier")
+
+    assert app.selectbox(key="category_people").value is None
+    assert app.radio(key="diet").value is None
+    assert unsure(app) == [
+        "Not sure, please choose (maybe Cooked meal).",
+        "Not sure, please choose (maybe Veg).",
+    ]
+
+
+def test_a_sure_veg_photo_fills_the_category_but_never_veg(database, photo):
+    photo(favouring("bread", "veg"))
+    app = start("Supplier")
+
+    assert app.selectbox(key="category_people").value == "bread"
+    assert app.radio(key="diet").value is None
+    assert unsure(app) == ["Not sure, please choose (maybe Veg)."]
+    assert suggested(app) == 1  # the category
+
+
+@pytest.mark.parametrize("chosen, seen", [("non_veg", "veg"), ("veg", "non_veg")])
+def test_a_photo_never_replaces_what_the_supplier_chose(chosen, seen, database, photo):
+    app = start("Supplier")
+    app.selectbox(key="category_people").set_value("gravy_dairy")
+    app.radio(key="diet").set_value(chosen).run()
+    photo(favouring("bread", seen))
+    app.run()
+
+    assert app.selectbox(key="category_people").value == "gravy_dairy"
+    assert app.radio(key="diet").value == chosen
+
+
+def test_a_cleared_category_stays_cleared_while_the_photo_is_there(database, photo):
+    photo(favouring("bread", "veg"))
+    app = start("Supplier")
+    app.selectbox(key="category_people").set_value(None).run()
+    app.run()
+
+    assert app.selectbox(key="category_people").value is None
+
+
+def test_a_message_keeps_the_non_veg_a_photo_found(database, photo):
+    photo(favouring("cooked_meal", "non_veg"))
+    app = fill(start("Supplier"), "30 plates")
+
+    assert app.radio(key="diet").value == "non_veg"
 
 
 def test_a_message_after_a_photo_wins_the_fields_it_fills(database, photo):

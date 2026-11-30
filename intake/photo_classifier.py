@@ -6,13 +6,15 @@ read, never saved (NFR-5).
 
 `Scorer` is the CLIP call: it takes the photo bytes and some phrases and returns one
 similarity score per phrase, as CLIP logits (cosine similarity times its scale of about 100).
-Raw cosines would make every answer look unsure. The CLIP scorer is not written yet, so
-tests use a stand-in.
+Raw cosines would make every answer look unsure. `intake.clip_scorer` is the real one; tests
+use a stand-in.
 """
 
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
+
+from intake.text_parser import Detail
 
 # Placeholders: the phrases and the threshold are unverified until scored on the hand-labelled
 # photo set (plan.md, Phase 6).
@@ -54,6 +56,20 @@ class Suggestion:
     @property
     def needs_review(self) -> bool:
         return min(self.category_confidence, self.diet_confidence) < CONFIDENCE
+
+    @property
+    def category_detail(self) -> Detail:
+        """Filled into the form only when sure; otherwise a guess to show."""
+        if self.category_confidence >= CONFIDENCE:
+            return Detail(self.category)
+        return Detail(guess=self.category)
+
+    @property
+    def diet_detail(self) -> Detail:
+        """Only non-veg is ever filled, and only when sure: veg is always the person's choice."""
+        if self.diet == "non_veg" and self.diet_confidence >= CONFIDENCE:
+            return Detail(self.diet)
+        return Detail(guess=self.diet)
 
     @property
     def kg_range(self) -> tuple[float, float]:

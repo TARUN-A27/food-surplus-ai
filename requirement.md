@@ -58,7 +58,7 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | FR-1 | Pick a role (Supplier, Receiver or Coordinator), then which donor or receiver. No login | Must |
 | FR-2 | A donor posts a batch: tier, category, diet, quantity (at most 10,000 kg *(proposed)*; for people, typed in meals or kg *(proposed)*), cooked time (a time later than now means yesterday *(proposed)*; category and diet start empty) and storage (room temperature or chilled; storage is *(proposed)*) | Must |
 | FR-3 | A typed sentence fills the batch form (AI text intake), using a model on the computer with word rules, and the rules alone when the model is missing. Veg is never filled, only offered as a guess | Must |
-| FR-4 | A photo suggests category and diet, with a confidence score (AI photo intake) | Must |
+| FR-4 | A photo suggests category and diet, with a confidence score (AI photo intake). It fills only empty fields it is sure about, and never veg | Must |
 | FR-5 | A low-confidence suggestion is marked and left for the person to choose, showing the guess | Must |
 | FR-6 | The expiry deadline is shown before the donor confirms | Must |
 | FR-7 | Only batches the donor has confirmed enter matching | Must |
@@ -82,7 +82,7 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | FR-25 | An `animals` batch needs a feed check ticked by the donor: no onion, garlic, chocolate or mould, and not heavily oiled or spiced. Food that fails it can only go to compost | Must |
 | FR-26 | A batch past its deadline can be moved down a tier (to `animals` or `compost`) when the donor *(who confirms is proposed)* confirms it. A move needs the new tier's ticks (FR-25, FR-27). The app never moves food by itself | Must |
 | FR-27 | `animals` and `compost` batches need a tick that packaging and cutlery are removed *(proposed)* | Should |
-| FR-28 | A photo also gives a rough size (small, medium or large, as a kg range). A typed quantity outside that range shows a warning that asks for a different photo or a quantity in the range. The supplier can still post, so a person decides *(proposed)* | Should |
+| FR-28 | A photo also gives a rough size (small, medium or large, as a kg range). A typed quantity outside that range shows a warning that asks the supplier to check it. The supplier can still post, so a person decides *(proposed)* | Should |
 
 ## 5. Data
 

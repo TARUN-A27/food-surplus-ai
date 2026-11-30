@@ -8,8 +8,8 @@ routes and a waste-avoided counter.
 
 Design approved. On sample data the app covers the whole flow: post surplus, run matching,
 accept, plan pickup routes, confirm received, and count the waste avoided. A typed message
-can fill the post form, read by a model on the computer or by word rules. Photo intake is not
-built yet.
+can fill the post form, read by a model on the computer or by word rules. A photo can suggest
+the category and veg or non-veg, with the optional photo packages.
 
 - Run it: commands in [skill.md](skill.md)
 - What to build: [requirement.md](requirement.md)

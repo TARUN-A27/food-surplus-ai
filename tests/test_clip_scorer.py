@@ -3,7 +3,7 @@ import io
 import pytest
 from PIL import Image
 
-from intake.clip_scorer import MODEL, clip_scores
+from intake.clip_scorer import MODEL, clip_scores, open_photo
 from intake.photo_classifier import CATEGORY_PHRASES, suggest
 
 
@@ -18,6 +18,15 @@ def _model_is_downloaded():
 def test_a_file_that_is_not_a_photo_is_refused():
     with pytest.raises(ValueError, match="not a readable photo"):
         clip_scores(b"not an image", ["a phrase"])
+
+
+def test_a_phone_photo_saved_sideways_is_turned_upright():
+    sideways = Image.new("RGB", (40, 20), "orange")
+    exif = sideways.getexif()
+    exif[0x0112] = 6  # the orientation tag: turn 90 degrees to view
+    picture = io.BytesIO()
+    sideways.save(picture, "JPEG", exif=exif)
+    assert open_photo(picture.getvalue()).size == (20, 40)
 
 
 # Runs only where the model is already downloaded, so the suite stays offline by default.
