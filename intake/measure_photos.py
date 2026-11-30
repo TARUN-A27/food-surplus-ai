@@ -195,7 +195,11 @@ def report(everything: list[tuple[Photo, Suggestion]], unreadable: list[str]) ->
 
 def main(argv: list[str] | None = None) -> None:
     args = list(sys.argv[1:] if argv is None else argv)
-    split = None
+    split = head = None
+    if "--head" in args:
+        at = args.index("--head")
+        head = args[at + 1] if at + 1 < len(args) else sys.exit("--head takes a path")
+        del args[at : at + 2]
     if "--split" in args:
         at = args.index("--split")
         split = args[at + 1] if at + 1 < len(args) else ""
@@ -209,7 +213,13 @@ def main(argv: list[str] | None = None) -> None:
     if split:
         photos = select(photos, split)
         print(f"Half: {split} ({len(photos)} photos)")
-    print(report(*measure(photos, clip_scores)))
+    scorer = clip_scores
+    if head:
+        from intake.photo_head import head_scorer
+
+        scorer = head_scorer(Path(head))
+        print(f"Scored with the trained head {head}")
+    print(report(*measure(photos, scorer)))
 
 
 if __name__ == "__main__":

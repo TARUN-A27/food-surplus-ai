@@ -24,7 +24,7 @@ unverified placeholders (open question 1).
 | 3 | Routing (OR-Tools) | done |
 | 4 | Three interfaces and waste counter | done |
 | 5 | AI-2: text intake | built, hand scoring open |
-| 6 | AI-1: photo recognition | measured: 92% category top-1 on 74 never-seen public photos; label check open, diet weak (80%), size unmeasured |
+| 6 | AI-1: photo recognition | done: a classifier trained on 562 public photos scores 95% category and 91% diet on 74 never-seen ones; label check open, size unmeasured |
 
 After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 and 3.
 
@@ -196,7 +196,53 @@ Known gaps from the Phase 5 review:
   was then scored once. I had already seen the whole set's errors from the first run, so treat
   the gain as slightly optimistic.
 
-**Headline: 74 never-seen food photos (2026-11-30), scored once with the tuned setup:**
+- [x] Train a classifier on public photos (`intake/train_photos.py`, `intake/photo_head.py`).
+  CLIP stays as it is; a logistic regression learns from its 512-number vector for each photo
+  three things: the category, the diet and food-or-not. A rare class counts as much as a common
+  one, and the strength is chosen by 5-fold cross-validation on the training photos only. It is
+  saved as `intake/photo_head.json` (numbers only). The app uses it when that file is there, and
+  the hand-written phrases when it is not; size still comes from the phrases. You asked for 500
+  photos; 562 were ready after checking, so all were used (496 food, 66 not food). They came from
+  about 710 found by search. The old model's guess was compared with each search label: the
+  316 that agreed were accepted, and the 324 that disagreed, looked non-food or had a person in
+  frame were checked by eye, keeping the hard ones, which are what it needs to learn from. A
+  non-veg label also needs a meat or egg word in the photo's title. 9 near-duplicates were
+  dropped, 2 of them of test photos. Test photos: the 74 fresh food photos and 41 non-food
+  photos, none trained on. Train: `uv run --extra photo python -m intake.train_photos
+  data/photos_train/labels.csv --out intake/photo_head.json`; score: `measure_photos ... --head
+  intake/photo_head.json`.
+
+**The trained head against the phrases, on photos neither was trained or tuned on (2026-11-30):**
+
+| | Phrases | Trained head |
+|---|---|---|
+| Category, 74 food photos | 68 of 74 (92%) | 70 of 74 (95%) |
+| Diet | 59 of 74 (80%) | 67 of 74 (91%) |
+| Non-veg dishes found, of 17 | 5 | 13 |
+| Flagged for review | 25 of 74 | 19 of 74 |
+| Wrong and not flagged | 11 of 74 | 4 of 74 |
+| Real food refused as "not food" | 0 of 74 | 1 of 74 (a banana peel on a seat) |
+| Non-food caught, 41 photos | 23 (56%) | 40 (98%) |
+| Plain orange, white, black, red squares | accepted, and filled a diet | all refused, nothing filled |
+
+Tried in the running app with real photos: a chapati read as bread at 98%, a mutton biryani read
+as non-veg and the form filled Non-veg (the phrases called that photo veg), a laptop and a flat
+orange square both refused with "This does not look like food".
+
+Read it with care. Cross-validation on the training photos said 90% category and 91% diet, which
+flatters it because look-alike photos land in different folds; the table above is the real test.
+A check for look-alikes found no test photo with a near-twin in training (the closest was a
+cosine of 0.953, and only 7 of 74 passed 0.90). Training and test photos all come from one
+source and one way of searching, so real donor photos may score lower. Still wrong: 3 non-veg
+dishes called veg with 84 to 97% confidence and no flag (an egg biryani and two fish curries),
+two scraps photos (candied peel, roasted potato) and a mango called cut fruit. The 380 accepted
+without a look were ones the old model already got right, so the set leans easy.
+The 91 and 74 and 562 are all labelled by Claude. `intake/photo_head.json` holds numbers learned
+from CC BY-SA, CC BY, CC0 and public-domain photos (sources in `data/photos_train/SOURCES.csv`);
+whether that counts as an adaptation under ShareAlike is a licence question for the team before
+the file is committed or shared.
+
+**Phrases alone on the 74 never-seen photos, before the trained head (2026-11-30):**
 
 | | |
 |---|---|
@@ -301,18 +347,19 @@ Still open, none of it blocking:
   would also say how far the public-photo numbers carry over.
 - The size ranges (0.4 to 3, 2 to 30, 20 and up kg) are unmeasured. The protocol is in the size
   item: weigh and photograph portions.
-- The diet guess is weak for non-veg food (above). Decide whether to keep showing a photo's
-  "maybe Veg" at all, since veg is what the model says for most dishes.
-- The not-food check misses about half of non-food objects (above), and **a flat image gets
-  through it**. A plain orange square scored 0.71 for category and 0.75 for diet with the first
-  phrases, and 0.90 and 0.83 with the tuned ones. Checked again after the merge of the offline
-  loader: it scores 86% food, looks like food, and fills the category and the diet; white and
-  black squares are not refused either (65% and 58% food). A guard for a blank or flat image is
-  not built.
+- The diet guess is much better with the trained head (91%, 13 of 17 non-veg found) but not
+  solved: egg and fish dishes still get called veg with high confidence. Decide whether to keep
+  showing a photo's "maybe Veg". More non-veg photos, especially egg and fish, would help most.
+- Real donor photos, not public ones, are the true test; a head trained on them would fit them.
+- Whether `intake/photo_head.json` may be committed and shared (the licence note above).
+- Closed by the trained head: the not-food check used to miss about half of non-food photos, and
+  a plain orange square was accepted and filled both the category and the diet. With the head
+  it catches 98% of 41 held-out non-food photos and refuses flat squares. Without the file, the
+  app falls back to the phrases and those gaps return.
 
-Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured: met on the
-number, 92% on 74 never-seen photos. It is hand-labelled only once a team member has checked
-the labels.
+Done when top-1 accuracy on about 50 hand-labelled photos is reported as measured: met, 95% for
+the trained head and 92% for the phrases, on 74 never-seen photos. It is hand-labelled only once
+a team member has checked the labels.
 
 ## Stretch
 

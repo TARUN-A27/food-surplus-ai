@@ -16,6 +16,8 @@ uv sync --extra photo                    # photo suggestions: PyTorch, then a mo
 uv run --extra photo python -m intake.measure_photos   # score data/photos/labels.csv
 uv run --extra photo python -m intake.measure_photos --split test   # one half: tune on tune, report test
 uv run python -m intake.review_labels    # data/photos/review.html: check the labels by eye, save fixes
+uv run --extra photo python -m intake.train_photos data/photos_train/labels.csv --out intake/photo_head.json   # train the photo classifier
+uv run --extra photo python -m intake.measure_photos data/photos_fresh/labels.csv --head intake/photo_head.json   # score it on photos it never saw
 ```
 
 Plain `uv sync` removes the photo packages again. The first photo downloads the model, so add

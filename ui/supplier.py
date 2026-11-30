@@ -6,9 +6,9 @@ from datetime import datetime, timedelta
 import streamlit as st
 
 from intake import shelf_life
-from intake.clip_scorer import clip_scores
 from intake.feed_check import required_ticks
 from intake.photo_classifier import CONFIDENCE, suggest
+from intake.photo_head import photo_scorer
 from intake.text_parser import MAX_CHARS, read_message
 from intake.units import IST, kg_to_meals, meals_to_kg
 from match.runs import move_down
@@ -33,6 +33,9 @@ TIER_HELP = [
     "Plain food for an animal shelter",
     "Spoiled or spicy food and scraps",
 ]
+# The photo model: the classifier trained on public photos if intake/photo_head.json is there,
+# else the zero-shot phrases. A test swaps this for a stand-in.
+score_photo = photo_scorer()
 UNITS = ("meals", "kg")
 STORAGE_LABELS = {"room": "Room temperature", "chilled": "Chilled"}
 SHOWN_BATCHES = 20
@@ -88,7 +91,7 @@ def _photo():
     if fresh:  # score each upload once, not on every rerun
         with st.spinner("Looking at the photo. The first one can take a minute."):
             try:
-                state["photo_result"] = suggest(photo.getvalue(), clip_scores)
+                state["photo_result"] = suggest(photo.getvalue(), score_photo)
             except ValueError as error:
                 state["photo_result"] = sentence(str(error))
             except OSError:  # the model could not be downloaded or opened

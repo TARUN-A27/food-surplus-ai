@@ -254,7 +254,7 @@ def photo(monkeypatch):
     def upload(scorer):
         monkeypatch.setattr(supplier, "_model_installed", lambda: True)
         monkeypatch.setattr(st, "file_uploader", lambda *args, **kwargs: Upload())
-        monkeypatch.setattr(supplier, "clip_scores", scorer)
+        monkeypatch.setattr(supplier, "score_photo", scorer)
 
     return upload
 
