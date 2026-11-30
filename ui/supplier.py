@@ -9,12 +9,14 @@ from intake import shelf_life
 from intake.clip_scorer import clip_scores
 from intake.feed_check import required_ticks
 from intake.photo_classifier import CONFIDENCE, suggest
+from intake.text_parser import MAX_CHARS, read_message
 from intake.units import IST, kg_to_meals, meals_to_kg
 from match.runs import move_down
 from store import actions, queries
 from ui.common import (
     CATEGORY_LABELS,
     DIET_LABELS,
+    ICONS,
     TIER_LABELS,
     TIER_OF_RECEIVER,
     clock,
@@ -34,6 +36,17 @@ TIER_HELP = [
 UNITS = ("meals", "kg")
 STORAGE_LABELS = {"room": "Room temperature", "chilled": "Chilled"}
 SHOWN_BATCHES = 20
+
+
+def _units(tier):
+    return UNITS if tier == "people" else ("kg",)  # a meal means nothing for animal feed or compost
+
+
+# Every field a message or photo can fill. The quantity key carries its unit, so an amount typed
+# in one unit is never read as the other.
+FIELDS = ["diet", "unit"] + [f"category_{tier}" for tier in shelf_life.TIERS] + [
+    f"quantity_{tier}_{unit}" for tier in shelf_life.TIERS for unit in _units(tier)
+]
 
 
 def render(conn, donor_id: int, now: datetime) -> None:
@@ -120,44 +133,129 @@ def _check_size(suggestion, amount, in_meals):
     )
 
 
+def _categories(tier):
+    return [c for c in shelf_life.CATEGORIES if c != "scraps" or tier == "compost"]
+
+
+def _amount_for(tier, unit, amount):
+    """The message's amount in this field's unit, or None if no batch can hold it."""
+    number, said = amount
+    if unit == "meals":
+        value = round(number if said == "meals" else kg_to_meals(number))
+        low, high = 1, kg_to_meals(actions.MAX_BATCH_KG)
+    else:
+        value = round(float(meals_to_kg(number) if said == "meals" else number), 1)
+        low, high = _min_kg(tier), actions.MAX_BATCH_KG
+    return value if low <= value <= high else None
+
+
+def _min_kg(tier):
+    return meals_to_kg(1) if tier == "people" else 1.0  # food for people can be one meal
+
+
+def _fill(message):
+    """Put the sure details into every tier's fields, and remember them to label them."""
+    reading = read_message(message)
+    filled = {"diet": reading.diet.value}
+    for tier in shelf_life.TIERS:
+        category, amount = reading.category.value, reading.quantity.value
+        filled[f"category_{tier}"] = category if category in _categories(tier) else None
+        for unit in _units(tier):  # both units, so switching unit keeps the suggestion
+            filled[f"quantity_{tier}_{unit}"] = _amount_for(tier, unit, amount) if amount else None
+    st.session_state.update(filled)
+    st.session_state["filled"] = filled
+    st.session_state["reading"] = reading
+
+
+def _message_box():
+    message = st.text_area(
+        "Describe the food in a message (optional)", key="message", max_chars=MAX_CHARS,
+        placeholder="paneer curry bacha hai, 30 plates",
+    )
+    if st.button("Fill the form", key="fill") and message.strip():
+        with st.spinner("Reading your message..."):
+            _fill(message)
+    if reading := st.session_state.get("reading"):
+        st.caption(
+            "Read by the model on this computer and word rules." if reading.by_model
+            else "Read by word rules only, without the model on this computer."
+        )
+    # Streamlit forgets a field while another tier's is shown. Writing it back keeps what
+    # it holds now, including any correction.
+    for key in FIELDS:
+        if key in st.session_state:
+            st.session_state[key] = st.session_state[key]
+
+
+def _label(key, detail, show):
+    """Under a field: "Suggested" until it is changed, or a request to choose."""
+    filled = st.session_state.get("filled")
+    if not filled:
+        return
+    value = st.session_state.get(key)
+    if filled[key] is not None:
+        if value == filled[key]:
+            st.badge("Suggested", color="orange", icon=ICONS["orange"])
+    elif value is None:
+        guess = f" (maybe {show(detail.guess)})" if detail.guess else ""
+        st.caption(f"Not sure, please choose{guess}.")
+
+
 def _post(conn, donor_id, now):
     st.header("Post surplus")
+    _message_box()
+    reading = st.session_state.get("reading")
     suggestion, fresh = _photo()
     tier = st.radio(
         "Who is this food for?", shelf_life.TIERS, format_func=TIER_LABELS.get,
         captions=TIER_HELP, key="tier", horizontal=True,
     )
     # Widget keys carry the tier, so a choice never survives into a tier that forbids it.
-    categories = [c for c in shelf_life.CATEGORIES if c != "scraps" or tier == "compost"]
+    categories = _categories(tier)
     key = f"category_{tier}"
     if suggestion and suggestion.category == "scraps" and tier != "compost":
         st.info("The photo looks like plate scraps. Choose Compost to use that category.")
-    # The photo never picks the tier. A tier switched to later starts from the suggestion too.
-    if suggestion and suggestion.category in categories and (fresh or key not in st.session_state):
+    # The photo never picks the tier. A new photo sets the category, and a tier switched to
+    # later starts from the suggestion while its category is still empty.
+    if suggestion and suggestion.category in categories and (
+        fresh or st.session_state.get(key) is None
+    ):
         st.session_state[key] = suggestion.category
-    category = st.selectbox("Category", categories, format_func=CATEGORY_LABELS.get, key=key)
     if suggestion and fresh:
         st.session_state["diet"] = suggestion.diet
-    diet = st.radio(
-        "Diet", list(DIET_LABELS), format_func=DIET_LABELS.get, key="diet", horizontal=True
+    # Nothing is pre-selected: the supplier, their message or their photo says what the food is.
+    category = st.selectbox(
+        "Category", categories, format_func=CATEGORY_LABELS.get, key=key,
+        index=None, placeholder="Choose a category",
     )
+    if reading and reading.category.value and reading.category.value not in categories:
+        st.caption("Sounds like scraps, which can only go to compost.")
+    elif reading:
+        _label(key, reading.category, CATEGORY_LABELS.get)
+    diet = st.radio(
+        "Diet", list(DIET_LABELS), format_func=DIET_LABELS.get, key="diet", horizontal=True,
+        index=None,
+    )
+    if reading:
+        _label("diet", reading.diet, DIET_LABELS.get)
     unit = "kg"
-    if tier == "people":  # a meal means nothing for animal feed or compost
+    if tier == "people":
         unit = st.radio(
-            "Quantity in", UNITS, format_func=str.capitalize, key="unit", horizontal=True
+            "Quantity in", _units(tier), format_func=str.capitalize, key="unit", horizontal=True
         )
     in_meals = unit == "meals"
     limit = actions.MAX_BATCH_KG
-    min_kg = meals_to_kg(1) if tier == "people" else 1.0  # food for people can be one meal
-    # The key carries the unit, so an amount typed in one unit is never read as the other.
+    quantity_key = f"quantity_{tier}_{unit}"
     amount = st.number_input(
         "Quantity (meals)" if in_meals else "Quantity (kg)",
-        min_value=1 if in_meals else min_kg,
+        min_value=1 if in_meals else _min_kg(tier),
         max_value=kg_to_meals(limit) if in_meals else float(limit),
-        value=None, step=1 if in_meals else 1.0, key=f"quantity_{tier}_{unit}",
+        value=None, step=1 if in_meals else 1.0, key=quantity_key,
     )
     if suggestion and amount is not None:
         _check_size(suggestion, amount, in_meals)
+    if reading:
+        _label(quantity_key, reading.quantity, lambda g: f"{g[0]:g} {g[1]}")
     earlier = (now - timedelta(minutes=30)).time().replace(second=0, microsecond=0)
     st.session_state.setdefault("cooked", earlier)
     cooked = st.time_input("Cooked at", key="cooked", step=60)
@@ -168,9 +266,12 @@ def _post(conn, donor_id, now):
     cooked_at = datetime.combine(now.date(), cooked, IST)
     if cooked_at > now:  # a time later than now was yesterday
         cooked_at -= timedelta(days=1)
-    deadline = shelf_life.deadline(tier, category, storage, cooked_at)
-    deadline_chip(deadline.isoformat(), now)
-    st.caption("From the shelf-life table, which is not yet verified.")
+    deadline = category and shelf_life.deadline(tier, category, storage, cooked_at)
+    if deadline:
+        deadline_chip(deadline.isoformat(), now)
+        st.caption("From the shelf-life table, which is not yet verified.")
+    else:
+        st.caption("Choose a category to see the deadline.")
 
     ticked = _ticks(tier, f"tick_{tier}")
     if st.button("Confirm batch", type="primary", key="confirm_batch"):
@@ -211,12 +312,18 @@ def _donations(conn, donor_id, now):
             status_chip(batch["status"])
             if batch["status"] == "open":
                 deadline_chip(batch["deadline"], now)
-                st.caption("Pickup time: not planned yet.")
+                if not any(
+                    m["status"] == "accepted" and m["vehicle_id"] for m in matches[batch["id"]]
+                ):
+                    st.caption("Pickup time: not planned yet.")
             for match in matches[batch["id"]]:
                 tier = TIER_OF_RECEIVER[match["receiver_type"]]
                 # st.text: a stored name is never read as Markdown or turned into a link.
                 st.text(f"{match['receiver_name']}: {quantity(match['quantity_kg'], tier)}")
                 status_chip(match["status"])
+                if match["status"] == "accepted" and match["pickup_at"]:
+                    pickup = clock(datetime.fromisoformat(match["pickup_at"]), now)
+                    st.text(f"Pickup {pickup}, {match['vehicle_name']}")
             if batch["status"] == "expired" and batch["tier"] != "compost":
                 _move(conn, batch, now)
 

@@ -9,6 +9,7 @@ from datetime import datetime
 
 from intake import shelf_life
 from intake.feed_check import missing_ticks
+from intake.text_parser import DIETS
 from intake.units import IST, MEAL_KG
 from match.assignment import MIN_OFFER_KG
 from match.runs import refresh
@@ -40,6 +41,10 @@ def post_batch(
         raise ValueError("quantity must be more than zero")
     if quantity_kg > MAX_BATCH_KG:
         raise ValueError(f"one batch can hold at most {MAX_BATCH_KG:,} kg")
+    if category not in shelf_life.CATEGORIES:
+        raise ValueError("choose a category")
+    if diet not in DIETS:
+        raise ValueError("choose veg or non-veg")
     if cooked_at > now:
         raise ValueError("the cooked time is in the future")
     deadline = shelf_life.deadline(tier, category, storage, cooked_at)

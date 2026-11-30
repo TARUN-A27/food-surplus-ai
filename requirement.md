@@ -56,10 +56,10 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-1 | Pick a role (Supplier, Receiver or Coordinator), then which donor or receiver. No login | Must |
-| FR-2 | A donor posts a batch: tier, category, diet, quantity (at most 10,000 kg *(proposed)*; for people, typed in meals or kg *(proposed)*), cooked time (a time later than now means yesterday *(proposed)*) and storage (room temperature or chilled; storage is *(proposed)*) | Must |
-| FR-3 | A typed sentence fills the batch form (AI text intake), with a regex fallback when no API key is set | Must |
+| FR-2 | A donor posts a batch: tier, category, diet, quantity (at most 10,000 kg *(proposed)*; for people, typed in meals or kg *(proposed)*), cooked time (a time later than now means yesterday *(proposed)*; category and diet start empty) and storage (room temperature or chilled; storage is *(proposed)*) | Must |
+| FR-3 | A typed sentence fills the batch form (AI text intake), using a model on the computer with word rules, and the rules alone when the model is missing. Veg is never filled, only offered as a guess | Must |
 | FR-4 | A photo suggests category and diet, with a confidence score (AI photo intake) | Must |
-| FR-5 | A low-confidence suggestion is marked and left for the person to choose | Must |
+| FR-5 | A low-confidence suggestion is marked and left for the person to choose, showing the guess | Must |
 | FR-6 | The expiry deadline is shown before the donor confirms | Must |
 | FR-7 | Only batches the donor has confirmed enter matching | Must |
 | FR-8 | Confirming a `people` batch needs a tick that the food is untouched and safe to eat *(proposed)* | Should |
@@ -72,8 +72,8 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | FR-15 | Matching may split a batch across receivers. No offer is smaller than half a meal, 0.2 kg *(proposed)* | Must |
 | FR-16 | Matching delivers as much food to people as it can, then as much food overall, then prefers shorter distances *(proposed)* | Must |
 | FR-17 | Food from rejected, lapsed and dropped matches returns to the batch for the next run, and is not offered to the same receiver again *(the second part is proposed)* | Must |
-| FR-18 | The coordinator plans pickup-and-delivery routes for accepted matches, within vehicle capacity and deadlines. Compost travels only in waste vehicles, which carry nothing else | Must |
-| FR-19 | An accepted match that no route can serve in time is shown to the coordinator and marked `dropped` *(proposed)* | Should |
+| FR-18 | The coordinator plans pickup-and-delivery routes for accepted matches, within vehicle capacity and deadlines. Compost travels only in waste vehicles, which carry nothing else. A later run keeps the times already planned. Loading and unloading take 5 minutes each *(proposed)* | Must |
+| FR-19 | An accepted match that no route can serve in time is shown to the coordinator and marked `dropped` *(proposed)*. One whose receiver opens more than 3 hours from now, or that fits only a later opening, waits for a later run *(proposed)* | Should |
 | FR-20 | A waste-avoided counter adds up received quantity for each tier (kg, plus meals for people), and CO2e only with a cited factor | Must |
 | FR-21 | The coordinator sees why an open batch has no match *(proposed)* | Could |
 | FR-22 | A map on the Routes screen *(proposed)* | Could |

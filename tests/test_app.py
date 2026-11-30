@@ -16,6 +16,11 @@ TABS = {
 }
 
 
+@pytest.fixture(autouse=True)
+def no_real_model(monkeypatch):
+    monkeypatch.setenv("FOOD_TEXT_MODEL", "off")
+
+
 @pytest.fixture
 def database(tmp_path, monkeypatch):
     """One donor, one NGO open all day and one insulated van, in a temporary database."""
@@ -61,8 +66,14 @@ def test_role_shows_its_tabs_and_sample_label(role, database):
     assert "Sample data (synthetic)" in [c.value for c in app.sidebar.caption]
 
 
+def choose(app, category="cooked_meal", tier="people"):
+    app.selectbox(key=f"category_{tier}").set_value(category)
+    app.radio(key="diet").set_value("veg")
+
+
 def test_posting_without_the_safety_tick_names_it(database):
     app = start("Supplier")
+    choose(app)
     app.number_input(key="quantity_people_meals").set_value(20.0)
     app.button(key="confirm_batch").click().run()
 
@@ -74,7 +85,7 @@ def test_a_cooked_time_later_than_now_means_yesterday(database):
     app = start("Supplier")
     app.radio(key="tier").set_value("compost").run()
     later = (datetime.now(IST) + timedelta(hours=1)).time().replace(second=0, microsecond=0)
-    app.selectbox(key="category_compost").set_value("scraps")
+    choose(app, "scraps", "compost")
     app.number_input(key="quantity_compost_kg").set_value(5.0)
     app.time_input(key="cooked").set_value(later)
     app.checkbox(key="tick_compost_0").check()
@@ -153,6 +164,46 @@ def test_the_coordinator_sees_status_and_deadline_first(database):
     assert list(offers.columns[:2]) == ["Status", "Deliver by"]
 
 
+def test_the_routes_tab_says_when_nothing_is_accepted(database):
+    assert "Nothing accepted yet." in [info.value for info in start("Coordinator").info]
+
+
+def test_planning_shows_each_stop_and_the_supplier_sees_the_pickup(database):
+    conn = connect(database)
+    with conn:
+        add_match(conn, 8, 8, "accepted")
+    conn.close()
+    app = start("Coordinator")
+    app.button(key="plan_routes").click().run()
+
+    assert [message.value for message in app.success] == ["1 delivery planned."]
+    [stops] = [f.value for f in app.dataframe if "Stop" in f.value.columns]
+    assert list(stops["Stop"]) == ["Pick up", "Drop off"]
+    assert "Sample Van 1" in [text.value for text in app.text]
+    [offers] = [f.value for f in app.dataframe if "Status" in f.value.columns]
+    assert list(offers["Status"]) == ["Accepted"]
+
+    switch(app, "Supplier")
+    [pickup] = [t.value for t in app.text if t.value.startswith("Pickup ")]
+    assert pickup.endswith(", Sample Van 1")
+    assert "Pickup time: not planned yet." not in [c.value for c in app.caption]
+
+
+def test_a_delivery_no_vehicle_can_make_is_listed_as_dropped_everywhere(database):
+    conn = connect(database)
+    with conn:
+        add_match(conn, 600, 600, "accepted")  # the only van takes 500 kg
+    conn.close()
+    app = start("Coordinator")
+    assert "Waiting for a route" in [title.value for title in app.subheader]
+    app.button(key="plan_routes").click().run()
+
+    assert [message.value for message in app.success] == ["0 deliveries planned. 1 dropped."]
+    assert "Dropped" in [title.value for title in app.subheader]
+    [offers] = [f.value for f in app.dataframe if "Status" in f.value.columns]
+    assert list(offers["Status"]) == ["Dropped"]  # the Matches tab is up to date too
+
+
 @pytest.mark.parametrize("role", ["Supplier", "Receiver"])
 def test_an_empty_database_says_how_to_load_data(role, tmp_path, monkeypatch):
     conn = connect(tmp_path / "empty.db")
@@ -167,6 +218,7 @@ def test_an_empty_database_says_how_to_load_data(role, tmp_path, monkeypatch):
 
 def test_one_batch_goes_from_post_to_receipt_and_the_counter_moves(database):
     app = start("Supplier")
+    choose(app)
     app.number_input(key="quantity_people_meals").set_value(20)
     app.checkbox(key="tick_people_0").check()
     app.button(key="confirm_batch").click().run()
@@ -228,7 +280,7 @@ def test_an_unsure_photo_asks_the_person_to_check(database, photo):
 def test_a_plate_scraps_photo_waits_for_the_compost_tier(database, photo):
     photo(favouring("scraps", "veg"))
     app = start("Supplier")
-    assert app.selectbox(key="category_people").value == "cooked_meal"
+    assert app.selectbox(key="category_people").value is None
     assert any("Choose Compost" in info.value for info in app.info)
 
     app.radio(key="tier").set_value("compost").run()
@@ -243,7 +295,7 @@ def test_a_file_that_is_not_a_photo_is_named_and_the_form_still_works(database, 
     app = start("Supplier")
 
     assert [error.value for error in app.error] == ["That file is not a readable photo"]
-    assert app.selectbox(key="category_people").value == "cooked_meal"
+    assert app.selectbox(key="category_people").value is None
 
 
 def test_without_the_photo_extra_the_screen_says_how_to_turn_it_on(database, monkeypatch):
@@ -306,6 +358,7 @@ def test_a_people_batch_can_be_typed_in_kg_instead_of_meals(database):
     assert app.radio(key="unit").value == "meals"
 
     app.radio(key="unit").set_value("kg").run()
+    choose(app)
     app.number_input(key="quantity_people_kg").set_value(8.0)
     app.checkbox(key="tick_people_0").check()
     app.button(key="confirm_batch").click().run()
@@ -332,3 +385,130 @@ def test_a_kg_quantity_is_checked_against_the_photo_in_kg(database, photo):
         "The photo looks like about 0.4 to 3 kg, but you entered 80 kg."
         " Upload a different photo, or change the quantity to 0.4 to 3 kg."
     ]
+
+
+def test_category_and_diet_start_empty_and_posting_asks_for_them(database):
+    app = start("Supplier")
+    assert app.selectbox(key="category_people").value is None
+    assert app.radio(key="diet").value is None
+    assert "Choose a category to see the deadline." in [c.value for c in app.caption]
+    app.number_input(key="quantity_people_meals").set_value(20)
+    app.checkbox(key="tick_people_0").check()
+    app.button(key="confirm_batch").click().run()
+
+    assert [error.value for error in app.error] == ["Choose a category"]
+    assert saved(database, "SELECT COUNT(*) FROM batches")[0] == 0
+
+
+def fill(app, message):
+    app.text_area(key="message").input(message)
+    app.button(key="fill").click().run()
+    assert not app.exception
+    return app
+
+
+def suggested(app):
+    return sum("Suggested" in block.value for block in app.markdown)
+
+
+def unsure(app):
+    return [c.value for c in app.caption if c.value.startswith("Not sure, please choose")]
+
+
+def values(app, tier):
+    return (
+        app.selectbox(key=f"category_{tier}").value,
+        app.radio(key="diet").value,
+        app.number_input(key=f"quantity_{tier}_{'meals' if tier == 'people' else 'kg'}").value,
+    )
+
+
+def test_a_message_fills_sure_details_in_each_tiers_unit(database):
+    app = fill(start("Supplier"), "30 plates veg pulao")
+
+    assert values(app, "people") == ("cooked_meal", None, 30)  # veg is never filled
+    assert unsure(app) == ["Not sure, please choose (maybe Veg)."]
+    assert suggested(app) == 2
+    app.radio(key="tier").set_value("compost").run()
+    assert values(app, "compost") == ("cooked_meal", None, 12.0)
+    app.radio(key="tier").set_value("people").run()
+    assert values(app, "people") == ("cooked_meal", None, 30)
+    app.number_input(key="quantity_people_meals").set_value(25).run()
+    assert suggested(app) == 1
+    assert "Read by word rules only, without the model on this computer." in [
+        c.value for c in app.caption
+    ]
+
+
+def test_a_corrected_amount_survives_switching_tier_and_back(database):
+    app = fill(start("Supplier"), "30 plates veg pulao")
+    app.number_input(key="quantity_people_meals").set_value(25).run()
+    app.radio(key="tier").set_value("compost").run()
+    app.radio(key="tier").set_value("people").run()
+
+    assert app.number_input(key="quantity_people_meals").value == 25
+    assert suggested(app) == 1
+
+
+def test_unsure_details_stay_empty_and_show_the_models_guess(database, monkeypatch):
+    answer = {"category": None, "diet": "veg", "quantity": 40, "unit": "meals"}
+    monkeypatch.setattr("intake.text_parser.ask_model", lambda text: answer)
+    app = fill(start("Supplier"), "40 rotis")
+
+    assert values(app, "people") == ("bread", None, None)
+    assert unsure(app) == [
+        "Not sure, please choose (maybe Veg).",
+        "Not sure, please choose (maybe 40 meals).",
+    ]
+    assert "Read by the model on this computer and word rules." in [c.value for c in app.caption]
+
+
+def test_a_second_message_clears_what_the_first_filled(database):
+    app = fill(start("Supplier"), "30 plates chicken rice")
+    assert values(app, "people") == ("cooked_meal", "non_veg", 30)
+    fill(app, "5 kg vegetable peels")
+
+    assert values(app, "people") == (None, None, 12)
+    assert "Sounds like scraps, which can only go to compost." in [c.value for c in app.caption]
+    app.radio(key="tier").set_value("compost").run()
+    assert values(app, "compost") == ("scraps", None, 5.0)
+
+
+@pytest.mark.parametrize("message", ["30000 kg rice", "0 plates rice"])
+def test_an_amount_that_cannot_be_a_batch_is_left_empty(message, database):
+    app = fill(start("Supplier"), message)
+
+    assert app.number_input(key="quantity_people_meals").value is None
+
+
+def test_a_message_fills_both_units_so_switching_unit_keeps_the_suggestion(database):
+    app = fill(start("Supplier"), "30 plates veg pulao")
+    app.radio(key="unit").set_value("kg").run()
+
+    assert app.number_input(key="quantity_people_kg").value == 12.0  # 30 meals at 0.4 kg
+    assert suggested(app) == 2  # the category and the quantity
+
+
+def test_a_photo_after_a_message_changes_the_category_but_keeps_the_amount(database, photo):
+    app = fill(start("Supplier"), "30 plates chicken rice")
+    photo(favouring("bread", "veg", size="small"))
+    app.run()
+
+    assert values(app, "people") == ("bread", "veg", 30)
+    assert any("The photo looks like about 0.4 to 3 kg" in w.value for w in app.warning)
+
+
+def test_a_message_after_a_photo_wins_the_fields_it_fills(database, photo):
+    photo(favouring("bread", "veg", size="small"))
+    app = fill(start("Supplier"), "30 plates chicken rice")
+
+    assert values(app, "people") == ("cooked_meal", "non_veg", 30)
+
+
+def test_the_chosen_unit_survives_switching_tier_and_back(database):
+    app = start("Supplier")
+    app.radio(key="unit").set_value("kg").run()
+    app.radio(key="tier").set_value("compost").run()
+    app.radio(key="tier").set_value("people").run()
+
+    assert app.radio(key="unit").value == "kg"

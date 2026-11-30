@@ -14,6 +14,38 @@ rediscovers them.
 
 ---
 
+### 2026-11-30: the local model answered null for every quantity (Claude)
+- **Symptom:** with Ollama's `format` asking for `"type": ["number", "null"]`, qwen3 4B read
+  the unit but returned no number, on every message.
+- **Root cause:** the constrained answer format with a nullable number steers the model to
+  null.
+- **Fix:** ask for a plain number, 0 meaning not said (`intake/text_parser.py`).
+- **Verify:** `uv run python -m intake.score_messages` with the model.
+
+### 2026-11-30: fish and meat in other languages were filled as veg (Claude)
+- **Symptom:** "meen curry and veg thoran" filled veg; so did "erachi" and "kodi" dishes.
+  The model said veg too.
+- **Root cause:** the word list knew only English and Hindi words, so the "veg" word won.
+- **Fix:** regional words added to `NON_VEG`, and veg is no longer filled, only offered as a
+  guess. No list is complete.
+- **Verify:** `tests/test_text_parser.py::test_veg_or_non_veg`
+
+### 2026-11-30: switching tier put a corrected amount back to the suggestion (Claude)
+- **Symptom:** after a fill, changing 30 to 25, switching tier and back showed 30 again.
+- **Root cause:** Streamlit drops the state of a widget that is not drawn, and the suggestion
+  was written back in its place.
+- **Fix:** each run writes the current field values back to session state (`ui/supplier.py`).
+- **Verify:** `tests/test_app.py::test_a_corrected_amount_survives_switching_tier_and_back`
+
+### 2026-11-30: OR-Tools read a crashing travel callback as zero time (Claude)
+- **Symptom:** on the sample data every planned stop fell on the same minute and the solver
+  reported a cost of 0, while small test cases looked right.
+- **Root cause:** the Python transit callback raised for the routes' shared end node, which has
+  no place. OR-Tools did not report the error and used 0.
+- **Fix:** travel and load are passed as tables (`RegisterTransitMatrix`,
+  `RegisterUnaryTransitVector` in `route/routing.py`), not Python callbacks.
+- **Verify:** `tests/test_route_runs.py::test_the_sample_data_is_planned_within_every_rule_in_under_ten_seconds`
+
 ### 2026-11-30: stored names were drawn as Markdown (Claude)
 - **Symptom:** a donor name holding Markdown showed bold text and links, and could load a
   remote image. Escaping it still left bare web addresses clickable.

@@ -7,11 +7,12 @@ MATCHES = (
     "SELECT m.*, b.tier, b.category, b.diet, b.deadline, b.status AS batch_status,"
     " b.donor_id, d.name AS donor_name, d.lat AS donor_lat, d.lon AS donor_lon,"
     " r.name AS receiver_name, r.type AS receiver_type,"
-    " r.lat AS receiver_lat, r.lon AS receiver_lon"
+    " r.lat AS receiver_lat, r.lon AS receiver_lon, v.name AS vehicle_name"
     " FROM matches m"
     " JOIN batches b ON b.id = m.batch_id"
     " JOIN donors d ON d.id = b.donor_id"
     " JOIN receivers r ON r.id = m.receiver_id"
+    " LEFT JOIN vehicles v ON v.id = m.vehicle_id"
 )
 
 

@@ -1,0 +1,11 @@
+message,category,diet,quantity,unit,source
+"20 meals of veg pulao left from lunch, cooked at 1:30 pm",cooked_meal,veg,20,meals,synthetic
+"About 15 kg chicken biryani, kept in the fridge",cooked_meal,non_veg,15,kg,synthetic
+"paneer curry bacha hai, 30 plates",gravy_dairy,veg,30,meals,synthetic
+"40 chapatis from breakfast, pure veg, enough for 20 people",bread,veg,20,meals,synthetic
+"Leftover cut fruit around 5 kilos after the wedding",cut_fruit,veg,5,kg,synthetic
+"vegetable peels and plate waste, roughly 12 kg, for compost",scraps,,12,kg,synthetic
+"anda curry, khana for 25 logon ka",gravy_dairy,non_veg,25,meals,synthetic
+"veg sambar 8 kg extra today",gravy_dairy,veg,8,kg,synthetic
+"fish fry and rice, 18 servings left",cooked_meal,non_veg,18,meals,synthetic
+"Food left from the function, please collect soon",,,,,synthetic

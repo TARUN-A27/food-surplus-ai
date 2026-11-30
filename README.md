@@ -6,8 +6,9 @@ routes and a waste-avoided counter.
 
 ## Status
 
-Design approved. The three role screens work on sample data: post surplus, run matching,
-accept, confirm received, and count the waste avoided. Pickup routes and AI intake are not
+Design approved. On sample data the app covers the whole flow: post surplus, run matching,
+accept, plan pickup routes, confirm received, and count the waste avoided. A typed message
+can fill the post form, read by a model on the computer or by word rules. Photo intake is not
 built yet.
 
 - Run it: commands in [skill.md](skill.md)

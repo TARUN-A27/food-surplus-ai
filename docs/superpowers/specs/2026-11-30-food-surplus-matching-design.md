@@ -116,6 +116,9 @@ the feed check are listed in requirement.md and still need a trusted source.
 | LLM API with a JSON schema | Handles messy wording well, needs an API key and small cost | **Pick, with fallback** |
 | Regex / keyword parser | Free and offline, brittle on free text | **Fallback when no key** |
 
+Changed on 2026-11-30: the model runs on this computer, with word rules beside it. See the
+[text intake design](2026-11-30-text-intake-design.md).
+
 **Interfaces**
 
 | Option | Trade-off | Pick |
@@ -170,7 +173,7 @@ Listed in [requirement.md](../../../requirement.md), section 7.
 
 - CLIP accuracy on Indian dishes may be weak. Mitigation: show confidence,
   require human confirmation.
-- LLM cost or key limits. Mitigation: regex fallback keeps the demo working.
+- The local model may be missing on a computer. Mitigation: word rules keep the demo working.
 - No real donor data. Mitigation: synthetic data, clearly labelled as such.
 - Impact numbers (CO2e) need a cited emission factor, or they are left out.
 - No logins, so anyone using the app can act as any role. Acceptable for a demo only.
@@ -191,7 +194,6 @@ Listed in [requirement.md](../../../requirement.md), section 7.
 
 ## Open items
 
-- Which LLM provider to use for AI-2. Default: decide at build time, env var key.
 - How long a receiver has to answer before a match lapses. Proposed: 15 minutes.
 - Trusted sources for the tier time windows, the feed check and 0.4 kg per meal,
   including rules on feeding food waste to animals.

@@ -7,10 +7,11 @@ Last updated: 2026-11-30.
 
 ## Current focus
 
-Phase 4's screens are built: a batch goes from a supplier's post through matching to a
-receiver's receipt, and the waste counter moves. Next: Phase 3, routes, which also fills the
-Routes tab. The tier hours, the feed check and 0.4 kg per meal are unverified placeholders
-(open question 1).
+Phases 0 to 5 are built: a batch goes from a supplier's post (typed by hand or filled from a
+message) through matching, acceptance and pickup routes to a receiver's receipt, and the
+waste counter moves. Next: Phase 6, photo recognition, and the team's hand scoring of text
+intake on real messages. The tier hours, the feed check, 0.4 kg per meal and 5 minutes of
+loading are unverified placeholders (open question 1).
 
 ## Phases
 
@@ -19,9 +20,9 @@ Routes tab. The tier hours, the feed check and 0.4 kg per meal are unverified pl
 | 0 | Repo, project docs, design approval, scaffold | done |
 | 1 | Sample data and shelf-life | done |
 | 2 | Matching (PuLP) | done |
-| 3 | Routing (OR-Tools) | **ACTIVE** |
-| 4 | Three interfaces and waste counter | done, except the Routes tab |
-| 5 | AI-2: text intake | planned |
+| 3 | Routing (OR-Tools) | done |
+| 4 | Three interfaces and waste counter | done |
+| 5 | AI-2: text intake | built, hand scoring open |
 | 6 | AI-1: photo recognition | done by the plan's test: 80% category top-1 measured on 60 public photos; tuning open |
 
 After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 and 3.
@@ -63,14 +64,27 @@ Done when that test passes on the sample data.
 ## Phase 3: routing
 
 Matching only checks that one vehicle could reach in time, with one load per vehicle; routes
-must confirm each accepted match.
+confirm each accepted match. Rules and choices:
+[routing design](docs/superpowers/specs/2026-11-30-routing-design.md).
 
-- [ ] OR-Tools pickup-and-delivery routes for accepted matches
-- [ ] Compost only in waste vehicles
-- [ ] The Coordinator's Routes tab, and pickup times on My donations
+- [x] OR-Tools pickup-and-delivery routes for accepted matches
+- [x] Compost only in waste vehicles
+- [x] The Coordinator's Routes tab, and pickup times on My donations
 
 Done when the sample set solves in under 10 s, every stop meets its deadline and no vehicle
 mixes compost with food.
+
+Known gaps from the Phase 3 review, none of which breaks a route rule:
+
+- The route search is a quick method: it favours people's food but does not prove its plan is
+  the best.
+- A run of a couple of hundred deliveries can reach the 8 s limit, and what it leaves out is
+  dropped. An action taken during a run over 5 s can fail with "database is locked".
+- Loading time counts once for each delivery, even for several picked up together.
+- Matching still allows one load per vehicle, so it can offer less than several trips carry.
+- A receiver is not told when an accepted delivery is dropped; it leaves Incoming food.
+- After the last delivery is confirmed, the Routes tab says "Nothing accepted yet."
+- Pressing Plan routes twice quickly leaves the message "0 deliveries planned."
 
 ## Phase 4: interfaces
 
@@ -99,10 +113,29 @@ Known gaps from the Phase 4 review, none of which breaks a matching or safety ru
 
 ## Phase 5: AI-2 text intake
 
-- [ ] Regex parser (offline fallback)
-- [ ] LLM parser with a JSON schema, falling back to regex
+- [x] Word rules (offline fallback)
+- [x] A model on this computer with a JSON schema, combined with the rules
+- [x] Message box on Post surplus, with suggestions labelled
+- [ ] Score on 10 real messages from the team, by hand
 
 Done when quantity, category and diet are scored by hand on 10 sample phrases and correct.
+Rules and choices: [text intake design](docs/superpowers/specs/2026-11-30-text-intake-design.md).
+On the 10 made-up messages in `data/sample_messages.csv` (2026-11-30): 25 of 30 details
+filled correctly and 0 wrong, with and without the model. The other 5 are veg, which is never
+filled: the right guess showed for 4 with the model and 3 with the rules alone.
+
+Known gaps from the Phase 5 review:
+
+- On those 10 messages the word rules alone score the same as with the model. The model
+  mostly adds guesses, since it fills nothing on its own.
+- Word lists cannot cover every language: a fish or meat word that is not listed, in a
+  message that also says veg, would still offer veg as the guess.
+- Spoiled food ("kharab") can be suggested as a cooked meal. The supplier still picks who it
+  is for and ticks safety.
+- A converted amount (5 kg shown as 12 meals) does not say it was converted.
+- Amounts written in words ("twenty meals") are not filled.
+- The first message after a start waits about 8 s while the model loads.
+- The fallback without the model is tested in code, not by hand in the browser.
 
 ## Phase 6: AI-1 photo recognition
 
@@ -187,7 +220,11 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
 | 2026-11-30 | Quantities are stored in kg, and food for people is also shown in meals. Until sources arrive, the idea's time windows and 0.4 kg per meal are used, marked unverified. |
 | 2026-11-30 | Matching: people before animals when vehicles are short, and a receiver that refused a batch is not offered it again *(both proposed)*. |
 | 2026-11-30 | The screens (Phase 4) are built before routing (Phase 3), so the flow can be shown early. |
-| 2026-11-30 | A batch for people can be typed in meals or kg (meals is the default); animals and compost are kg only, because a meal is not defined for them. Stored in kg either way. |
+| 2026-11-30 | Routes keep planned stops: a later run adds work only after each vehicle's last planned stop. |
+| 2026-11-30 | Routing allows 5 minutes to load or unload, drops what no vehicle can serve, and leaves a receiver that opens over 3 hours away to a later run *(all proposed)*. |
+| 2026-11-30 | Text intake uses a model on this computer (Ollama) with word rules, not an online service. |
+| 2026-11-30 | Category and veg or non-veg start empty. Veg is never filled, only offered as a guess, and the cooked time is never filled. |
+| 2026-11-30 | A batch for people can be typed in meals or kg (meals is the default); animals and compost are kg only, because a meal is not defined for them. Stored in kg either way. A typed message fills both units. |
 | 2026-11-30 | The app listens on localhost only (`.streamlit/config.toml`): it has no login and now takes photo uploads. A phone demo needs `--server.address 0.0.0.0`. |
 
 ## Open questions
@@ -197,7 +234,8 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
 2. Who takes which phases?
 3. Team workflow. Proposed: one branch per task, a pull request into `main`, reviewed by the
    other person.
-4. LLM provider for AI-2.
+4. Is the local model worth keeping? On the made-up messages the word rules fill the same
+   details; real messages will tell.
 5. CO2e: which emission factor, or leave it out?
 6. How long does a receiver have to answer before a match lapses? Proposed: 15 minutes.
 7. Which items marked *(proposed)* in `requirement.md` and `design.md` do we keep?

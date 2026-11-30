@@ -1,10 +1,12 @@
 from datetime import datetime
+from itertools import groupby
 
 import streamlit as st
 
 from impact.counter import totals
 from match.assignment import MIN_OFFER_KG, travel_minutes
 from match.runs import open_batches, run_matching
+from route.runs import plan_pickups
 from store import queries
 from ui.common import (
     CATEGORY_LABELS,
@@ -24,8 +26,7 @@ def render(conn, now: datetime) -> None:
     with matches:
         _matches(conn, now)
     with routes:
-        st.header("Routes")
-        st.info("Pickup routes arrive in the next phase.")
+        _routes(conn, now)
     with impact:
         _impact(conn, now)
 
@@ -85,6 +86,80 @@ def _matches(conn, now):
         st.dataframe(rows, hide_index=True)
     else:
         st.caption("No offers yet. Run matching.")
+
+
+def _summary(plan):
+    planned = len(plan.trips)
+    words = f"{planned} deliver{'y' if planned == 1 else 'ies'} planned."
+    if plan.waiting:
+        words += f" {len(plan.waiting)} waiting."
+    if plan.impossible:
+        words += f" {len(plan.impossible)} dropped."
+    return words
+
+
+def _stops(matches, now):
+    """One vehicle's pickups and drop-offs in time order."""
+    stops = []
+    for match in matches:
+        tier = TIER_OF_RECEIVER[match["receiver_type"]]
+        for when, stop, place in (
+            (match["pickup_at"], "Pick up", match["donor_name"]),
+            (match["deliver_at"], "Drop off", match["receiver_name"]),
+        ):
+            stops.append((when, {
+                "Time": _deadline(when, now),
+                "Stop": stop,
+                "Place": place,
+                "Food": CATEGORY_LABELS[match["category"]],
+                "Quantity": quantity(match["quantity_kg"], tier),
+                "Deliver by": _deadline(match["deadline"], now),
+            }))
+    return [row for _, row in sorted(stops, key=lambda stop: stop[0])]
+
+
+def _deliveries(matches, now):
+    return [
+        {
+            "Food": CATEGORY_LABELS[match["category"]],
+            "From": match["donor_name"],
+            "To": match["receiver_name"],
+            "Quantity": quantity(
+                match["quantity_kg"], TIER_OF_RECEIVER[match["receiver_type"]]
+            ),
+            "Deliver by": _deadline(match["deadline"], now),
+        }
+        for match in matches
+    ]
+
+
+def _routes(conn, now):
+    st.header("Routes")
+    if st.button("Plan routes", type="primary", key="plan_routes"):
+        st.session_state["route_summary"] = _summary(plan_pickups(conn, now))
+        st.rerun()  # the Matches tab was drawn before the plan changed anything
+    if summary := st.session_state.pop("route_summary", None):
+        st.success(summary)
+
+    matches = queries.all_matches(conn)
+    accepted = [match for match in matches if match["status"] == "accepted"]
+    dropped = [match for match in matches if match["status"] == "dropped"]
+    if not accepted and not dropped:
+        st.info("Nothing accepted yet.")
+        return
+    planned = sorted(
+        (match for match in accepted if match["vehicle_id"]),
+        key=lambda match: match["vehicle_id"],
+    )
+    for _, group in groupby(planned, key=lambda match: match["vehicle_id"]):
+        group = list(group)
+        st.text(group[0]["vehicle_name"])
+        st.dataframe(_stops(group, now), hide_index=True)
+    waiting = [match for match in accepted if not match["vehicle_id"]]
+    for title, some in (("Waiting for a route", waiting), ("Dropped", dropped)):
+        if some:
+            st.subheader(title)
+            st.dataframe(_deliveries(some, now), hide_index=True)
 
 
 def _impact(conn, now):
