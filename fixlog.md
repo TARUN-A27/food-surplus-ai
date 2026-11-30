@@ -14,6 +14,23 @@ rediscovers them.
 
 ---
 
+### 2026-12-01: the van was missing from the map, then the map would not follow it (Claude)
+- **Symptom:** on the supplier's and receiver's screens the map showed a huge dot, or only the
+  place and no van, or stayed on the first view while the van drove out of it. The role bar
+  also ran off the edge of a 375 px phone once the Driver role made it four.
+- **Root cause:** four things. `st.map` sizes dots in metres, so a van at the door got a dot as
+  big as the map. A Streamlit map keeps the view it first drew and ignores a new centre or zoom
+  sent later. Two pydeck layers without their own `id` both get the id `ScatterplotLayer`, so
+  only one is drawn. And the map's world is 512 px wide at zoom 0, not the 256 of OpenStreetMap's
+  scale, so a zoom worked out with 256 showed half the area and cut off the van.
+- **Fix:** `ui.live._map`: pydeck with a dot of fixed pixel size per layer and a layer `id` each,
+  a view centred on the stop, a zoom worked out from the van's distance (`_zoom`, with
+  `WORLD_PX = 512`), and a `key` that holds the zoom so the map is drawn again when the zoom
+  changes. The role buttons are smaller under 640 px (`ui/style.py`).
+- **Verify:** `test_the_map_zooms_in_as_the_van_nears_and_always_holds_the_van`. In a browser,
+  open a supplier with an accepted delivery while a van's position moves toward the pickup: both
+  dots stay in view and the map zooms in as the van nears. At 375 px all four roles show.
+
 ### 2026-11-30: tapping a tier card's text chose nothing (Claude)
 - **Symptom:** on "Who is it for?", only the title line of each card chose it; its description
   and edges did nothing.

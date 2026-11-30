@@ -32,6 +32,30 @@ def receiver(conn, receiver_id):
     return conn.execute("SELECT * FROM receivers WHERE id = ?", (receiver_id,)).fetchone()
 
 
+def vehicles(conn):
+    return _all(conn, "SELECT * FROM vehicles ORDER BY id")
+
+
+def position(conn, vehicle_id):
+    """A vehicle's latest GPS position, or None when its driver is not sharing."""
+    return conn.execute(
+        "SELECT * FROM vehicle_positions WHERE vehicle_id = ?", (vehicle_id,)
+    ).fetchone()
+
+
+def match(conn, match_id):
+    return conn.execute(f"{MATCHES} WHERE m.id = ?", (match_id,)).fetchone()
+
+
+def matches_for_vehicle(conn, vehicle_id):
+    """The vehicle's accepted matches in planned order."""
+    return _all(
+        conn,
+        f"{MATCHES} WHERE m.vehicle_id = ? AND m.status = 'accepted' ORDER BY m.pickup_at, m.id",
+        vehicle_id,
+    )
+
+
 def batches(conn):
     """Every batch with its donor's name."""
     return _all(

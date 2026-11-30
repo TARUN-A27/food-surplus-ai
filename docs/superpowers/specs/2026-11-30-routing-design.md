@@ -23,8 +23,9 @@ order with times. Suppliers see when their food will be collected.
 
 ## Non-goals
 
-Vehicle tracking, a driver screen, live traffic, splitting one match across vehicles, the
-route map (FR-22).
+Live traffic, splitting one match across vehicles, the route map (FR-22). Vehicle tracking
+and a driver screen were left out here and added later:
+[vehicle tracking](2026-12-01-vehicle-tracking-design.md).
 
 ## Anti-goals
 

@@ -13,7 +13,8 @@ from intake.text_parser import MAX_CHARS, read_message
 from intake.units import IST, kg_to_meals, meals_to_kg
 from match.runs import move_down
 from store import actions, queries
-from ui import style
+from store.db import database_file
+from ui import live, style
 from ui.common import (
     CATEGORY_LABELS,
     DIET_LABELS,
@@ -441,6 +442,7 @@ def _batch(conn, batch, matches, now):
             if match["status"] == "accepted" and match["pickup_at"]:
                 pickup = clock(datetime.fromisoformat(match["pickup_at"]), now)
                 st.text(f"Pickup {pickup}, {match['vehicle_name']}")
+                live.van(database_file(conn), match["id"], "pickup")
         if batch["status"] == "expired" and batch["tier"] != "compost":
             _move(conn, batch, now)
 

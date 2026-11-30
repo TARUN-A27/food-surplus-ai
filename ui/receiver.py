@@ -6,7 +6,8 @@ from intake.units import kg_to_meals, meals_to_kg
 from match.assignment import travel_minutes
 from match.runs import ANSWER_MINUTES
 from store import actions, queries
-from ui import style
+from store.db import database_file
+from ui import live, style
 from ui.common import (
     CATEGORY_LABELS,
     DIET_LABELS,
@@ -117,6 +118,9 @@ def _on_the_way(conn, match, tier, now):
     with card(f"coming_{match['id']}"):
         _describe(match, tier)
         deadline_chip(match["deadline"], now)
+        if match["vehicle_id"]:
+            st.text(f"Vehicle: {match['vehicle_name']}")
+            live.van(database_file(conn), match["id"], "dropoff")
         in_meals = tier == "people"
         offered = match["quantity_kg"]
         amount = st.number_input(

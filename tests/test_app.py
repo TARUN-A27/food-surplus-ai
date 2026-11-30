@@ -1,14 +1,17 @@
 import json
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from intake.units import IST
+from route.runs import plan_pickups
+from store import actions
 from store.db import connect, create_schema
 from test_photo_classifier import favouring
-from ui import supplier
+from ui import driver, supplier
 
 TABS = {
     "Supplier": ["Post surplus", "My donations"],
@@ -747,3 +750,160 @@ def test_a_photo_that_is_not_food_fills_nothing_and_says_so(database, photo):
     assert app.selectbox(key="category_people").value is None
     assert app.radio(key="diet").value is None
     assert not any("Photo guess" in block.value for block in app.markdown)
+
+
+# --- vehicle tracking: the driver's phone, and what a supplier and a receiver see ---
+
+
+@pytest.fixture
+def phone(monkeypatch):
+    """A fake GPS component: a test sets what the driver's phone sends."""
+    sent = SimpleNamespace(position=None, stopped=None)
+    monkeypatch.setattr(driver, "SHARING", lambda **kwargs: sent)
+    return sent
+
+
+def planned_match(path):
+    """One accepted match with the van planned for it; returns the match id."""
+    conn = connect(path)
+    with conn:
+        add_match(conn, 8, 8, "accepted")
+    plan_pickups(conn, datetime.now(IST))
+    match = conn.execute("SELECT max(id) FROM matches").fetchone()[0]
+    conn.close()
+    return match
+
+
+def share(path, lat=12.96, lon=77.59, seconds_ago=10):
+    conn = connect(path)
+    seen = datetime.now(IST) - timedelta(seconds=seconds_ago)
+    actions.save_position(conn, 1, lat, lon, 20, seen)
+    conn.close()
+
+
+def words(app):
+    return [m.value for m in app.markdown] + [c.value for c in app.caption]
+
+
+def test_the_driver_sees_the_stops_and_marks_a_pickup_done(database, phone):
+    match = planned_match(database)
+    app = switch(start("Supplier"), "Driver")
+
+    assert [t.value for t in app.title] == ["Your stops"]
+    assert [t.value for t in app.text] == ["Sample Donor 1", "Sample Shelter 1"]
+    app.button(key=f"picked_{match}").click().run()
+
+    assert not app.exception
+    assert saved(database, f"SELECT picked_up_at FROM matches WHERE id = {match}")[0]
+    assert [t.value for t in app.text] == ["Sample Shelter 1"]  # only the drop-off is left
+    assert not app.button
+
+
+def test_a_driver_with_no_stops_is_told_who_plans_them(database, phone):
+    app = switch(start("Supplier"), "Driver")
+    assert "No stops planned for this vehicle. The coordinator plans routes." in [
+        i.value for i in app.info
+    ]
+
+
+def test_the_phones_position_is_kept_and_stopping_forgets_it(database, phone):
+    phone.position = {"lat": 12.95, "lon": 77.58, "accuracy": 18.4}
+    app = switch(start("Supplier"), "Driver")
+    row = saved(database, "SELECT lat, lon, accuracy_m FROM vehicle_positions")
+    assert tuple(row) == (12.95, 77.58, 18.4)
+    assert any(c.startswith("Last position received") for c in words(app))
+
+    phone.position, phone.stopped = None, 1
+    app.run()
+    assert saved(database, "SELECT count(*) FROM vehicle_positions")[0] == 0
+
+
+def test_a_position_that_is_not_a_place_shows_why_and_is_not_kept(database, phone):
+    phone.position = {"lat": 123.0, "lon": 77.58, "accuracy": 5}
+    app = switch(start("Supplier"), "Driver")
+    assert [e.value for e in app.error] == ["Latitude must be between -90 and 90"]
+    assert saved(database, "SELECT count(*) FROM vehicle_positions")[0] == 0
+
+
+def test_the_supplier_sees_when_the_van_arrives_and_where_it_is(database):
+    planned_match(database)
+    share(database)
+    app = switch(start("Receiver"), "Supplier")
+
+    assert any(m.startswith("**Arriving about ") for m in words(app))
+    assert any(c.startswith("In about ") and "Location 10 s ago." in c for c in words(app))
+    assert len(app.get("deck_gl_json_chart")) == 1
+
+
+def test_a_supplier_whose_driver_is_not_sharing_sees_the_planned_time_only(database):
+    planned_match(database)
+    app = switch(start("Receiver"), "Supplier")
+
+    [message] = [c for c in words(app) if c.startswith("The driver is not sharing")]
+    assert message.endswith(".") and "Planned pickup" in message
+    assert not app.get("deck_gl_json_chart")
+
+
+def test_an_old_position_is_not_shown_as_where_the_van_is(database):
+    planned_match(database)
+    share(database, seconds_ago=6 * 60)
+    app = switch(start("Receiver"), "Supplier")
+
+    assert any(c.startswith("The driver is not sharing") for c in words(app))
+    assert not app.get("deck_gl_json_chart")
+
+
+def test_after_the_pickup_the_supplier_sees_picked_up_and_no_map(database):
+    match = planned_match(database)
+    share(database)
+    conn = connect(database)
+    actions.confirm_pickup(conn, match, datetime.now(IST))
+    conn.close()
+    app = switch(start("Receiver"), "Supplier")
+
+    assert any(c.startswith("Picked up ") for c in words(app))
+    assert not any(m.startswith("**Arriving") for m in words(app))
+    assert not app.get("deck_gl_json_chart")
+
+
+def test_the_receiver_is_told_the_food_is_not_picked_up_yet_then_that_it_was(database):
+    match = planned_match(database)
+    share(database)
+    app = start("Receiver")
+
+    assert "Not picked up yet." in words(app)
+    assert "Vehicle: Sample Van 1" in [t.value for t in app.text]
+    assert any(m.startswith("**Arriving about ") for m in words(app))
+    assert len(app.get("deck_gl_json_chart")) == 1
+
+    conn = connect(database)
+    actions.confirm_pickup(conn, match, datetime.now(IST))
+    conn.close()
+    app.run()
+    assert any(c.startswith("Picked up ") for c in words(app))
+
+
+def test_once_the_food_is_received_nobody_follows_the_van(database):
+    match = planned_match(database)
+    share(database)
+    conn = connect(database)
+    actions.confirm_received(conn, match, 3.2, datetime.now(IST))
+    conn.close()
+
+    for role in ("Receiver", "Supplier"):
+        app = start(role)
+        assert not app.exception
+        assert not any(m.startswith("**Arriving") for m in words(app))
+
+
+def test_the_map_zooms_in_as_the_van_nears_and_always_holds_the_van():
+    from ui.live import MAP_HEIGHT, WORLD_PX, _zoom
+
+    gaps = [5, 0.5, 0.05, 0.005, 0.0005, 0.00001, 0]
+    zooms = [_zoom(gap) for gap in gaps]
+    assert zooms == sorted(zooms)
+    assert zooms[0] == 6 and zooms[-1] == 17
+    # 0.16 degrees (17 km) is the widest gap between a donor and a receiver in the sample data
+    for gap in [0.5, 0.2, 0.16, 0.08, 0.04, 0.02, 0.013, 0.0066, 0.003, 0.0011, 0.0004]:
+        half_view = MAP_HEIGHT * 360 / WORLD_PX / 2 ** _zoom(gap) / 2  # degrees, centre to edge
+        assert gap <= 0.7 * half_view  # the van is inside the map, with room to spare

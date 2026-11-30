@@ -3,7 +3,7 @@
 Status, phases and open decisions. What to build: [requirement.md](requirement.md). Reasoning
 and architecture: the
 [design doc](docs/superpowers/specs/2026-11-30-food-surplus-matching-design.md).
-Last updated: 2026-11-30.
+Last updated: 2026-12-01.
 
 ## Current focus
 
@@ -26,6 +26,7 @@ unverified placeholders (open question 1).
 | 4 | Three interfaces and waste counter | done |
 | 5 | AI-2: text intake | built, hand scoring open |
 | 6 | AI-1: photo recognition | done: a classifier trained on 562 public photos scores 95% category and 91% diet on 74 never-seen ones; label check open, size unmeasured |
+| 7 | Vehicle tracking: a driver's phone shares its GPS position | built and checked with a faked phone; real phone open |
 
 After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 and 3.
 
@@ -362,6 +363,30 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
 the trained head and 92% for the phrases, on 74 never-seen photos. It is hand-labelled only once
 a team member has checked the labels.
 
+## Phase 7: vehicle tracking
+
+Asked for on 2026-12-01: real GPS from the driver's phone, so suppliers and receivers see where
+the vehicle is and when it arrives. [Design](docs/superpowers/specs/2026-12-01-vehicle-tracking-design.md).
+FR-29 to FR-32, NFR-8. Lifts the non-goals "driver screen" and "GPS tracking".
+
+- [x] Schema 4: `vehicle_positions` and `matches.picked_up_at`
+- [x] Arrival estimates from a position along a vehicle's remaining stops
+- [x] Driver screen: share location, mark pickups
+- [x] Supplier and receiver see the van, the minutes away and the estimated time, refreshing
+- [x] Checked in a browser with a faked moving phone, and at 375 px
+- [ ] Try it on a real phone over HTTPS (steps in `skill.md`)
+
+Known gaps, none of which breaks a rule:
+
+- The app has no login, so anyone who can open it can post a position for any vehicle. It
+  stays on localhost unless someone opens it on purpose.
+- Estimates are straight lines at 25 km/h, like the planner, and ignore a receiver's opening
+  time; the planned time is shown beside them.
+- A phone that locks, or a tab sent to the background, usually stops sharing. A driver who
+  switches vehicle while sharing leaves the old vehicle's position up for 5 minutes.
+- The map's tiles come from the map provider, which learns roughly which area is viewed.
+- The coordinator's Routes tab does not show vehicle positions.
+
 ## Redesign: the Ledger look
 
 Asked for on 2026-11-30: easy to use, simple, attractive, one colour. Mock-ups approved the
@@ -413,6 +438,7 @@ Known gaps from the redesign checks, none of which breaks a rule:
 | 2026-11-30 | The app listens on localhost only (`.streamlit/config.toml`): it has no login and now takes photo uploads. A phone demo needs `--server.address 0.0.0.0`. |
 | 2026-11-30 | The app is named sur⁺. The folder, repository and package names stay. |
 | 2026-11-30 | The screens use the Ledger look (black, white and grey), restyled inside Streamlit rather than rebuilt as a web front end. |
+| 2026-12-01 | Vehicle tracking uses the driver's phone GPS, not a simulation. The app keeps only the latest position, deletes it when sharing stops, and stays on localhost unless someone opens it on purpose. |
 
 ## Open questions
 

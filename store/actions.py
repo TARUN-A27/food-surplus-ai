@@ -6,6 +6,7 @@ Every refusal is a ValueError whose message can be shown on screen.
 import sqlite3
 from collections.abc import Iterable
 from datetime import datetime
+from math import isfinite
 
 from intake import shelf_life
 from intake.feed_check import missing_ticks
@@ -53,13 +54,13 @@ def post_batch(
     if deadline <= now:
         raise ValueError(f"too old for {tier}")
     with conn:
-        cursor = conn.execute(
+        [batch_id] = conn.execute(
             "INSERT INTO batches (donor_id, tier, category, diet, quantity_kg, cooked_at,"
-            " storage, feed_check, deadline) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " storage, feed_check, deadline) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
             (donor_id, tier, category, diet, quantity_kg, cooked_at.isoformat(), storage,
              int(tier == "animals"), deadline.isoformat()),
-        )
-    return cursor.lastrowid
+        ).fetchone()
+    return batch_id
 
 
 def answer_offer(conn: sqlite3.Connection, match_id: int, accept: bool, now: datetime) -> None:
@@ -103,6 +104,63 @@ def confirm_received(
             conn.execute("UPDATE batches SET status = 'done' WHERE id = ?", (match["batch_id"],))
 
 
+POSITION_PROBLEMS = {
+    "valid_lat": "latitude must be between -90 and 90",
+    "valid_lon": "longitude must be between -180 and 180",
+    "valid_accuracy": "accuracy cannot be negative",
+    "foreign key": "no such vehicle",  # SQLite says FOREIGN KEY, Postgres foreign key
+}
+
+
+def save_position(
+    conn: sqlite3.Connection,
+    vehicle_id: int,
+    lat: float,
+    lon: float,
+    accuracy_m: float,
+    now: datetime,
+) -> None:
+    """Keep a vehicle's latest GPS position, replacing the one before it."""
+    try:
+        lat, lon, accuracy_m = float(lat), float(lon), float(accuracy_m)
+    except (TypeError, ValueError):
+        raise ValueError("the position must be numbers") from None
+    if not all(map(isfinite, (lat, lon, accuracy_m))):
+        raise ValueError("the position must be numbers")
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO vehicle_positions (vehicle_id, lat, lon, accuracy_m, seen_at)"
+                " VALUES (?, ?, ?, ?, ?) ON CONFLICT (vehicle_id) DO UPDATE SET"
+                " lat = excluded.lat, lon = excluded.lon, accuracy_m = excluded.accuracy_m,"
+                " seen_at = excluded.seen_at",
+                (vehicle_id, lat, lon, accuracy_m, now.astimezone(IST).isoformat()),
+            )
+    except sqlite3.IntegrityError as error:
+        reason = next(
+            (text for rule, text in POSITION_PROBLEMS.items() if rule in str(error).lower()), str(error)
+        )
+        raise ValueError(reason) from None
+
+
+def clear_position(conn: sqlite3.Connection, vehicle_id: int) -> None:
+    """Forget a vehicle's position: its driver stopped sharing."""
+    with conn:
+        conn.execute("DELETE FROM vehicle_positions WHERE vehicle_id = ?", (vehicle_id,))
+
+
+def confirm_pickup(conn: sqlite3.Connection, match_id: int, now: datetime) -> None:
+    """The driver has the food: only a planned, accepted match, and only once."""
+    with conn:
+        changed = conn.execute(
+            "UPDATE matches SET picked_up_at = ? WHERE id = ? AND status = 'accepted'"
+            " AND vehicle_id IS NOT NULL AND picked_up_at IS NULL",
+            (now.astimezone(IST).isoformat(), match_id),
+        ).rowcount
+    if not changed:
+        raise ValueError("this pickup cannot be confirmed")
+
+
 def save_needs(
     conn: sqlite3.Connection,
     receiver_id: int,
@@ -120,6 +178,6 @@ def save_needs(
             )
     except sqlite3.IntegrityError as error:
         reason = next(
-            (text for rule, text in NEEDS_PROBLEMS.items() if rule in str(error)), str(error)
+            (text for rule, text in NEEDS_PROBLEMS.items() if rule in str(error).lower()), str(error)
         )
         raise ValueError(reason) from None

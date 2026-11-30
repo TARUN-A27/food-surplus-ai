@@ -125,6 +125,7 @@ button, [role="radiogroup"] label, [data-testid="stCheckbox"] label {
 @media (max-width: 640px) {
   [data-testid="stMainBlockContainer"] { padding-left: 1rem; padding-right: 1rem; }
   .st-key-topbar { padding: 10px 12px; }
+  .st-key-role button { padding-inline: 5px; font-size: 13px; }  /* four roles in one row */
   .st-key-counts > div { flex: 1 1 40% !important; }  /* two counts to a row */
 }
 """
