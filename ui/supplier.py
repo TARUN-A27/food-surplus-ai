@@ -31,6 +31,7 @@ TIER_HELP = [
     "Plain food for an animal shelter",
     "Spoiled or spicy food and scraps",
 ]
+UNITS = ("meals", "kg")
 STORAGE_LABELS = {"room": "Room temperature", "chilled": "Chilled"}
 SHOWN_BATCHES = 20
 
@@ -140,13 +141,20 @@ def _post(conn, donor_id, now):
     diet = st.radio(
         "Diet", list(DIET_LABELS), format_func=DIET_LABELS.get, key="diet", horizontal=True
     )
-    in_meals = tier == "people"
+    unit = "kg"
+    if tier == "people":  # a meal means nothing for animal feed or compost
+        unit = st.radio(
+            "Quantity in", UNITS, format_func=str.capitalize, key="unit", horizontal=True
+        )
+    in_meals = unit == "meals"
     limit = actions.MAX_BATCH_KG
+    min_kg = meals_to_kg(1) if tier == "people" else 1.0  # food for people can be one meal
+    # The key carries the unit, so an amount typed in one unit is never read as the other.
     amount = st.number_input(
         "Quantity (meals)" if in_meals else "Quantity (kg)",
-        min_value=1 if in_meals else 1.0,
+        min_value=1 if in_meals else min_kg,
         max_value=kg_to_meals(limit) if in_meals else float(limit),
-        value=None, step=1 if in_meals else 1.0, key=f"quantity_{tier}",
+        value=None, step=1 if in_meals else 1.0, key=f"quantity_{tier}_{unit}",
     )
     if suggestion and amount is not None:
         _check_size(suggestion, amount, in_meals)

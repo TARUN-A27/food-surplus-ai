@@ -63,7 +63,7 @@ def test_role_shows_its_tabs_and_sample_label(role, database):
 
 def test_posting_without_the_safety_tick_names_it(database):
     app = start("Supplier")
-    app.number_input(key="quantity_people").set_value(20.0)
+    app.number_input(key="quantity_people_meals").set_value(20.0)
     app.button(key="confirm_batch").click().run()
 
     assert any("untouched and safe" in error.value for error in app.error)
@@ -75,7 +75,7 @@ def test_a_cooked_time_later_than_now_means_yesterday(database):
     app.radio(key="tier").set_value("compost").run()
     later = (datetime.now(IST) + timedelta(hours=1)).time().replace(second=0, microsecond=0)
     app.selectbox(key="category_compost").set_value("scraps")
-    app.number_input(key="quantity_compost").set_value(5.0)
+    app.number_input(key="quantity_compost_kg").set_value(5.0)
     app.time_input(key="cooked").set_value(later)
     app.checkbox(key="tick_compost_0").check()
     app.button(key="confirm_batch").click().run()
@@ -167,7 +167,7 @@ def test_an_empty_database_says_how_to_load_data(role, tmp_path, monkeypatch):
 
 def test_one_batch_goes_from_post_to_receipt_and_the_counter_moves(database):
     app = start("Supplier")
-    app.number_input(key="quantity_people").set_value(20)
+    app.number_input(key="quantity_people_meals").set_value(20)
     app.checkbox(key="tick_people_0").check()
     app.button(key="confirm_batch").click().run()
     assert app.success
@@ -260,7 +260,7 @@ def test_a_quantity_far_from_the_photos_size_warns_with_a_range_but_can_still_be
     app = start("Supplier")
     assert any("Size guess: about 0.4 to 3 kg" in c.value for c in app.caption)
 
-    app.number_input(key="quantity_people").set_value(200).run()  # 200 meals is 80 kg
+    app.number_input(key="quantity_people_meals").set_value(200).run()  # 200 meals is 80 kg
     [warning] = [w.value for w in app.warning]
     assert "you entered 200 meals (80 kg)" in warning
     assert "0.4 to 3 kg (1 to 8 meals)" in warning
@@ -276,7 +276,7 @@ def test_too_little_for_a_large_photo_is_named_in_kg(database, photo):
     photo(favouring("scraps", "veg", size="large"))
     app = start("Supplier")
     app.radio(key="tier").set_value("compost").run()
-    app.number_input(key="quantity_compost").set_value(5.0).run()
+    app.number_input(key="quantity_compost_kg").set_value(5.0).run()
 
     assert [w.value for w in app.warning] == [
         "The photo looks like about 20 kg or more, but you entered 5 kg. "
@@ -287,7 +287,7 @@ def test_too_little_for_a_large_photo_is_named_in_kg(database, photo):
 def test_a_quantity_inside_the_photos_range_gets_no_warning(database, photo):
     photo(favouring("bread", "veg", size="small"))
     app = start("Supplier")
-    app.number_input(key="quantity_people").set_value(5).run()  # 5 meals is 2 kg
+    app.number_input(key="quantity_people_meals").set_value(5).run()  # 5 meals is 2 kg
 
     assert not app.warning
 
@@ -295,7 +295,40 @@ def test_a_quantity_inside_the_photos_range_gets_no_warning(database, photo):
 def test_an_unsure_size_says_nothing_about_the_quantity(database, photo):
     photo(favouring("bread", "veg", size=None))
     app = start("Supplier")
-    app.number_input(key="quantity_people").set_value(200).run()
+    app.number_input(key="quantity_people_meals").set_value(200).run()
 
     assert not app.warning
     assert not any("Size guess" in c.value for c in app.caption)
+
+
+def test_a_people_batch_can_be_typed_in_kg_instead_of_meals(database):
+    app = start("Supplier")
+    assert app.radio(key="unit").value == "meals"
+
+    app.radio(key="unit").set_value("kg").run()
+    app.number_input(key="quantity_people_kg").set_value(8.0)
+    app.checkbox(key="tick_people_0").check()
+    app.button(key="confirm_batch").click().run()
+
+    assert app.success
+    assert saved(database, "SELECT quantity_kg FROM batches")[0] == 8.0
+
+
+def test_animals_and_compost_are_in_kg_only(database):
+    app = start("Supplier")
+    for tier in ("animals", "compost"):
+        app.radio(key="tier").set_value(tier).run()
+        assert "unit" not in [radio.key for radio in app.radio]
+        assert app.number_input(key=f"quantity_{tier}_kg").label == "Quantity (kg)"
+
+
+def test_a_kg_quantity_is_checked_against_the_photo_in_kg(database, photo):
+    photo(favouring("bread", "veg", size="small"))
+    app = start("Supplier")
+    app.radio(key="unit").set_value("kg").run()
+    app.number_input(key="quantity_people_kg").set_value(80.0).run()
+
+    assert [w.value for w in app.warning] == [
+        "The photo looks like about 0.4 to 3 kg, but you entered 80 kg."
+        " Upload a different photo, or change the quantity to 0.4 to 3 kg."
+    ]

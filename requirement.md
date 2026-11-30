@@ -56,7 +56,7 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | ID | Requirement | Priority |
 |---|---|---|
 | FR-1 | Pick a role (Supplier, Receiver or Coordinator), then which donor or receiver. No login | Must |
-| FR-2 | A donor posts a batch: tier, category, diet, quantity (at most 10,000 kg *(proposed)*), cooked time (a time later than now means yesterday *(proposed)*) and storage (room temperature or chilled; storage is *(proposed)*) | Must |
+| FR-2 | A donor posts a batch: tier, category, diet, quantity (at most 10,000 kg *(proposed)*; for people, typed in meals or kg *(proposed)*), cooked time (a time later than now means yesterday *(proposed)*) and storage (room temperature or chilled; storage is *(proposed)*) | Must |
 | FR-3 | A typed sentence fills the batch form (AI text intake), with a regex fallback when no API key is set | Must |
 | FR-4 | A photo suggests category and diet, with a confidence score (AI photo intake) | Must |
 | FR-5 | A low-confidence suggestion is marked and left for the person to choose | Must |

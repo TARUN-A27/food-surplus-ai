@@ -155,6 +155,7 @@ Done when top-1 accuracy on about 50 hand-labelled photos is reported as measure
 | 2026-11-30 | Quantities are stored in kg, and food for people is also shown in meals. Until sources arrive, the idea's time windows and 0.4 kg per meal are used, marked unverified. |
 | 2026-11-30 | Matching: people before animals when vehicles are short, and a receiver that refused a batch is not offered it again *(both proposed)*. |
 | 2026-11-30 | The screens (Phase 4) are built before routing (Phase 3), so the flow can be shown early. |
+| 2026-11-30 | A batch for people can be typed in meals or kg (meals is the default); animals and compost are kg only, because a meal is not defined for them. Stored in kg either way. |
 | 2026-11-30 | The app listens on localhost only (`.streamlit/config.toml`): it has no login and now takes photo uploads. A phone demo needs `--server.address 0.0.0.0`. |
 
 ## Open questions
