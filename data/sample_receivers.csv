@@ -1,0 +1,29 @@
+id,name,type,lat,lon,capacity_kg,opens,closes,accepts_diet
+1,Sample Shelter 1,ngo,13.04992,77.617,91,00:00,23:59,veg_only
+2,Sample Community Kitchen 2,ngo,13.02646,77.63876,49,08:00,22:00,veg_only
+3,Sample Shelter 3,ngo,12.95579,77.52519,92,07:00,22:00,any
+4,Sample Community Kitchen 4,ngo,12.99647,77.5779,78,09:00,21:00,veg_only
+5,Sample Shelter 5,ngo,12.91394,77.6338,88,08:00,22:00,veg_only
+6,Sample Community Kitchen 6,ngo,13.03525,77.5785,48,09:00,23:00,any
+7,Sample Shelter 7,ngo,12.90615,77.52214,34,08:00,23:00,veg_only
+8,Sample Community Kitchen 8,ngo,13.01833,77.58215,28,08:00,21:00,veg_only
+9,Sample Shelter 9,ngo,12.98694,77.58949,52,10:00,23:00,any
+10,Sample Community Kitchen 10,ngo,13.00067,77.60052,54,07:00,20:00,veg_only
+11,Sample Shelter 11,ngo,13.01458,77.56903,57,00:00,23:59,veg_only
+12,Sample Community Kitchen 12,ngo,12.9642,77.66721,53,10:00,21:00,any
+13,Sample Shelter 13,ngo,13.03088,77.56235,84,08:00,20:00,veg_only
+14,Sample Community Kitchen 14,ngo,12.95143,77.54045,87,08:00,21:00,veg_only
+15,Sample Shelter 15,ngo,12.96978,77.5325,66,07:00,22:00,any
+16,Sample Community Kitchen 16,ngo,12.90087,77.65508,30,09:00,21:00,veg_only
+17,Sample Shelter 17,ngo,13.02216,77.67108,88,07:00,23:00,veg_only
+18,Sample Community Kitchen 18,ngo,12.99716,77.6661,41,08:00,21:00,any
+19,Sample Shelter 19,ngo,13.0459,77.66323,45,09:00,23:00,veg_only
+20,Sample Community Kitchen 20,ngo,13.05082,77.61858,76,09:00,23:00,veg_only
+21,Sample Gaushala 1,animal_shelter,13.03554,77.58684,61,06:00,20:00,any
+22,Sample Gaushala 2,animal_shelter,12.92755,77.56869,105,06:00,20:00,any
+23,Sample Gaushala 3,animal_shelter,12.98023,77.60875,30,06:00,20:00,any
+24,Sample Gaushala 4,animal_shelter,12.90296,77.61558,59,06:00,20:00,any
+25,Sample Gaushala 5,animal_shelter,12.90238,77.51963,72,06:00,20:00,any
+26,Sample Compost Unit 1,compost_unit,12.90294,77.55268,348,06:00,22:00,any
+27,Sample Compost Unit 2,compost_unit,12.92588,77.53577,392,06:00,22:00,any
+28,Sample Compost Unit 3,compost_unit,12.98379,77.55348,342,06:00,22:00,any

@@ -146,6 +146,7 @@ intake/      photo_classifier.py   (AI-1, CLIP zero-shot)
              text_parser.py        (AI-2, LLM or regex fallback)
              shelf_life.py         (category, tier and temperature lookup)
              feed_check.py         (rules before food goes to animals)
+             units.py              (kg, meals and India time)
 match/       assignment.py         (PuLP model)
 route/       routing.py            (OR-Tools pickup-delivery)
 impact/      counter.py            (kg per tier, meals, CO2e with cited factor)
@@ -178,8 +179,8 @@ Listed in [requirement.md](../../../requirement.md), section 7.
 
 ## Left to the builder (my calls, to check)
 
-- Shelf-life table values: use conservative published food-safety guidance,
-  cite the source in the code comment.
+- Shelf-life table values: unverified placeholders from the original idea until a
+  published food-safety source is found, and said so in the code.
 - Travel time: haversine distance at an assumed 25 km/h average.
 - Streamlit layout: role menu in the sidebar, one tab per screen.
 - The supplier, not the coordinator, confirms moving a batch down a tier.
@@ -190,5 +191,5 @@ Listed in [requirement.md](../../../requirement.md), section 7.
 
 - Which LLM provider to use for AI-2. Default: decide at build time, env var key.
 - How long a receiver has to answer before a match lapses. Proposed: 15 minutes.
-- Trusted sources for the tier time windows and the feed check, including rules on
-  feeding food waste to animals.
+- Trusted sources for the tier time windows, the feed check and 0.4 kg per meal,
+  including rules on feeding food waste to animals.

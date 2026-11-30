@@ -7,6 +7,8 @@ skill.
 
 ```bash
 uv sync                                  # install dependencies (Python 3.12)
+uv run python -m data.make_synthetic     # rewrite the sample CSVs
+uv run python -m store.db                # rebuild data/app.db from the CSVs (replaces it)
 uv run pytest                            # tests
 uv run streamlit run app.py              # app
 ```
@@ -15,9 +17,9 @@ uv run streamlit run app.py              # app
 
 - Folder layout: the Architecture section of the
   [design doc](docs/superpowers/specs/2026-11-30-food-surplus-matching-design.md).
-- Time is timezone-aware, in Asia/Kolkata. Durations are in minutes, distances in km.
-- Food quantity has one canonical unit (open question in `plan.md`), converted in one
-  function.
+- Time is timezone-aware, in India Standard Time (`intake.units.IST`). Durations are in
+  minutes, distances in km.
+- Quantities are stored in kg. Convert meals with `intake/units.py`.
 - Shelf-life values and emission factors carry a comment citing their source.
 - Synthetic data uses a fixed seed, so every machine gets the same CSVs.
 - OR-Tools solves run with a time limit: under 10 s on the sample set.

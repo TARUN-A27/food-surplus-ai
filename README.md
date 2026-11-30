@@ -6,7 +6,8 @@ routes and a waste-avoided counter.
 
 ## Status
 
-Design approved. The app opens with the three roles; no features yet.
+Design approved. The app opens with the three roles and sample data loads into SQLite; no
+features on screen yet.
 
 - Run it: commands in [skill.md](skill.md)
 - What to build: [requirement.md](requirement.md)
