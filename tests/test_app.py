@@ -91,6 +91,37 @@ def test_the_app_is_named_sur_plus_and_has_no_sidebar(database):
     assert len(app.sidebar) == 0
 
 
+def test_the_models_load_in_the_background_only_when_asked_and_once(database, monkeypatch):
+    # run-local.ps1 asks (FOOD_WARM_MODELS=1), so the first photo or recording does not wait.
+    from time import sleep
+
+    from intake import clip_scorer, speech
+
+    loaded = []
+    monkeypatch.setattr(clip_scorer, "_load", lambda: loaded.append("photo"))
+    monkeypatch.setattr(speech, "_load", lambda: loaded.append("voice"))
+
+    monkeypatch.delenv("FOOD_WARM_MODELS", raising=False)
+    st.cache_resource.clear()
+    start("Supplier")
+    sleep(0.5)
+    assert loaded == []
+
+    monkeypatch.setenv("FOOD_WARM_MODELS", "1")
+    st.cache_resource.clear()
+    start("Supplier")
+    for _ in range(100):
+        if len(loaded) == 2:
+            break
+        sleep(0.05)
+    assert loaded == ["photo", "voice"]
+
+    start("Supplier")  # the next visitor: the server has them already
+    sleep(0.3)
+    assert loaded == ["photo", "voice"]
+    st.cache_resource.clear()
+
+
 def choose(app, category="cooked_meal", tier="people"):
     app.selectbox(key=f"category_{tier}").set_value(category)
     app.radio(key="diet").set_value("veg")
