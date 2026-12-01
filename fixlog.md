@@ -14,6 +14,26 @@ rediscovers them.
 
 ---
 
+### 2026-12-01: a cooked time that Whisper wrote with a full stop ("12.30") was dropped (Claude)
+- **Symptom:** a spoken test through the recorder: "Chicken biryani, 20 meals, cooked at 12.30.
+  Vegetable curry, 5 liters, cooked at 1 o'clock." With the text model on, food 1 got no cooked
+  time; with `FOOD_TEXT_MODEL=off` the one food got 13:00, the second food's time. "12:30" and
+  "12.30 pm" were read.
+- **Root cause:** Whisper writes "twelve thirty" as "12.30". `heard_time` (`intake/spoken.py`)
+  takes a time with no o'clock or am/pm only when it has a colon, and the loose rule for "made
+  at 12" refuses a following full stop so that "made at 12.5 kg" is not read as a time. A dotted
+  time matched neither.
+- **Fix:** `heard_time` first rewrites "cooked, made or prepared at (or around) H.MM" as "H:MM"
+  (`_DOTTED`), so it follows the rules a colon time has: the latest such time that has passed,
+  and the first time said wins. Only after those words, with hour 1 to 23, minutes of exactly
+  two digits 00 to 59, and no amount word (kg, meals, plates, ...) after: "made at 12.5 kg" and
+  "5.30 kg of rice" stay amounts. A bare "12.30" with no "made at" before it is still not read.
+- **Verify:** `tests/test_spoken.py::test_a_cooked_time_that_was_said` (the dotted rows, and
+  the amounts that stay amounts) and
+  `tests/test_voice_reader.py::test_a_time_written_with_a_full_stop_is_still_the_cooked_time`
+  (that sentence, model on and off). Not spoken again: the "12.30" spelling is as Whisper wrote
+  it in the recorder test.
+
 ### 2026-12-01: spoken food came out garbled or lost its amount (Claude)
 - **Symptom:** in the user's recordings "curd" came out as "code", "litres" as "letters" (so
   the amount was left empty), "biryani" as "miryani", and some clips as nonsense.

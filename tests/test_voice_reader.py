@@ -280,6 +280,22 @@ def test_a_time_that_a_food_holds_is_not_reported_twice():
     assert read_speech(said, NIGHT, model(food(said))).unlisted_time is None
 
 
+def test_a_time_written_with_a_full_stop_is_still_the_cooked_time():
+    said = (
+        "Chicken biryani, 20 meals, cooked at 12.30. Vegetable curry, 5 liters,"
+        " cooked at 1 o'clock."
+    )
+    answer = model(
+        food("Chicken biryani, 20 meals, cooked at 12.30", category="cooked_meal"),
+        food("Vegetable curry, 5 liters, cooked at 1 o'clock", category="gravy_dairy"),
+    )
+
+    biryani, curry = read_speech(said, NIGHT, answer).items
+    [whole] = read_speech(said, NIGHT, lambda text: None).items  # no model: one food, first time
+
+    assert (biryani.cooked, curry.cooked, whole.cooked) == (time(12, 30), time(13, 0), time(12, 30))
+
+
 def test_two_foods_the_model_kept_together_are_split():
     said = "10 kg वाइट राइस और 7 kg बिर्यानी है"  # the user's own recording (2026-11-30)
 

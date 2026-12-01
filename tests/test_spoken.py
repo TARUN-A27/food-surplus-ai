@@ -120,6 +120,22 @@ NIGHT = datetime(2026, 11, 30, 22, 0, tzinfo=IST)
         ("காலை எட்டு செஞ்சது", NIGHT, time(8, 0)),
         ("this morning 5 kg of rice", NIGHT, None),
         ("made 20 plates", NIGHT, None),
+        # Whisper writes "twelve thirty" as 12.30: a time after "cooked at", an amount elsewhere.
+        ("cooked at 12.30", NIGHT, time(12, 30)),
+        ("made around 5.45", NIGHT, time(17, 45)),
+        ("prepared at 1.05", NIGHT, time(13, 5)),
+        ("cooked at 8.30 in the morning", NIGHT, time(8, 30)),
+        ("cooked at 12.30", datetime(2026, 11, 30, 9, 0, tzinfo=IST), time(0, 30)),
+        ("cooked at 12.30. Curry cooked at 1 o'clock", NIGHT, time(12, 30)),
+        ("cooked at 12.30. People can collect after 2", NIGHT, time(12, 30)),
+        ("made at 12.5 kg", NIGHT, None),
+        ("5.30 kg of rice", NIGHT, None),
+        ("biryani at 12.30", NIGHT, None),  # no "cooked", "made" or "prepared": left to the supplier
+        ("cooked at 12.50 litres of curry", NIGHT, None),
+        ("made at 12.60", NIGHT, None),
+        ("made at 12.305", NIGHT, None),
+        ("made at 0.30", NIGHT, None),
+        ("made at 24.30", NIGHT, None),
     ],
 )
 def test_a_cooked_time_that_was_said(said, now, expected):
