@@ -230,6 +230,8 @@ def upgrade(conn) -> bool:
 def add_ngo_drivers(conn) -> int:
     """Give every NGO with no vehicle of its own one synthetic van at its door, and return how
     many were added."""
+    if conn.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
+        raise ValueError("this database needs --upgrade before it can take NGO drivers")
     ngos = conn.execute(
         "SELECT id, lat, lon FROM receivers r WHERE type = 'ngo' AND NOT EXISTS"
         " (SELECT 1 FROM vehicles v WHERE v.receiver_id = r.id) ORDER BY id"

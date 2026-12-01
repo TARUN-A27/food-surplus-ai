@@ -547,6 +547,7 @@ NFR-11; changes FR-14, FR-18, FR-19 and FR-23.
 - [x] Workflow check across all five screens (`tests/test_flows.py` and a browser walk): a
   position rougher than 500 m is not used, pickers open where the work is, and the Matches
   tab says what needs doing next
+- [x] The live tests, the upgrade and the screens pass on a local Postgres 16
 - [ ] Supabase: after everyone has this code, run `--upgrade --ngo-drivers` (skill.md); the
   `sur_app` login owns the tables, so it runs with `.env`
 - [ ] Try it on a real phone

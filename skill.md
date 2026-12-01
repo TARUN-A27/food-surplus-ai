@@ -62,6 +62,8 @@ uv run --extra cloud --env-file .env pytest tests/test_cloud.py   # live checks 
 ```
 
 Run only `tests/test_cloud.py` with `--env-file`: it sets `FOOD_DB`, which the other tests must not see.
+The same live tests run on any Postgres: set `FOOD_TEST_PG` to a local one that has a schema
+`sur_test`.
 Code older than the database calls it "an older version" and offers a rebuild, which replaces
 everything: everyone who shares the database pulls the latest code before running it.
 

@@ -10,14 +10,25 @@ import sqlite3
 from datetime import datetime, timedelta
 
 import pytest
+from streamlit.testing.v1 import AppTest
 
 from impact.counter import totals
 from intake.feed_check import SAFE_ITEM
 from intake.units import IST
 from match.runs import run_matching
-from route.runs import accept_pickups, options, plan_for
+from route.runs import accept_pickups, drop_undeliverable, options, plan_for
 from store import actions, cloud, queries
-from store.db import DATA_DIR, SCHEMA, SCHEMA_VERSION, connect, create_schema, open_database, seed
+from store.db import (
+    DATA_DIR,
+    SCHEMA,
+    SCHEMA_VERSION,
+    add_ngo_drivers,
+    connect,
+    create_schema,
+    open_database,
+    seed,
+    upgrade,
+)
 
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=IST)
 
@@ -106,7 +117,7 @@ def count(conn, table, where="TRUE"):
 
 def test_the_sample_data_loads_and_new_rows_continue_after_it(pg):
     seed(pg, DATA_DIR, NOW)
-    assert (count(pg, "donors"), count(pg, "vehicles"), count(pg, "batches")) == (30, 8, 15)
+    assert (count(pg, "donors"), count(pg, "vehicles"), count(pg, "batches")) == (30, 28, 15)
     assert pg.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
 
     batch = actions.post_batch(
@@ -289,3 +300,75 @@ def test_an_export_is_a_csv_with_the_header_on_postgres(pg):
         "id,batch_id,receiver_id,quantity_kg,status,received_kg,offered_at,received_at,"
         "vehicle_id,pickup_at,deliver_at,picked_up_at"
     ]
+
+
+def as_version_6(pg):
+    """The sample data as schema 6 held it: no owner column and only the shared vehicles."""
+    pg.execute("DELETE FROM vehicles WHERE receiver_id IS NOT NULL")
+    pg.execute("ALTER TABLE vehicles DROP COLUMN receiver_id CASCADE")
+    pg.execute("PRAGMA user_version = 6")
+    pg.commit()
+
+
+def test_an_older_schema_upgrades_keeping_its_rows_and_gets_the_ngo_drivers(pg):
+    seed(pg, DATA_DIR, NOW)
+    as_version_6(pg)
+    pg.execute("UPDATE donors SET name = 'Kept' WHERE id = 1")
+    pg.commit()
+    with pytest.raises(ValueError, match="Upgrade it, which keeps your data"):
+        open_database(URL, NOW)
+
+    assert upgrade(pg) is True
+    assert add_ngo_drivers(pg) == 20
+    assert add_ngo_drivers(pg) == 0
+
+    assert (count(pg, "vehicles"), count(pg, "batches")) == (28, 15)
+    assert pg.execute("SELECT name FROM donors WHERE id = 1").fetchone()[0] == "Kept"
+    with pytest.raises(sqlite3.IntegrityError, match="only_food_vehicles_belong"):
+        pg.execute("UPDATE vehicles SET receiver_id = 1 WHERE id = 7")  # a waste truck
+    pg.rollback()
+    open_database(URL, NOW).close()
+
+
+def test_ngo_drivers_wait_for_the_upgrade(pg):
+    seed(pg, DATA_DIR, NOW)
+    as_version_6(pg)
+    with pytest.raises(ValueError, match="--upgrade"):
+        add_ngo_drivers(pg)
+
+
+def test_a_pickup_nobody_can_deliver_is_dropped_on_postgres(pg):
+    seed(pg, DATA_DIR, NOW)
+    run_matching(pg, NOW)
+    [offer] = [m for m in queries.all_matches(pg) if m["status"] == "offered"][:1]
+    actions.answer_offer(pg, offer["id"], True, NOW)
+    pg.execute("UPDATE vehicles SET capacity_kg = 0.001")
+    pg.commit()
+
+    drop_undeliverable(pg, offer["id"], NOW)
+
+    assert queries.match(pg, offer["id"])["status"] == "dropped"
+
+
+def test_the_screens_carry_food_from_an_offer_to_its_driver_on_postgres(pg, monkeypatch):
+    seed(pg, DATA_DIR, datetime.now(IST))
+    pg.execute("UPDATE receivers SET opens = '00:00', closes = '23:59'")  # at any hour
+    pg.commit()
+    monkeypatch.setenv("FOOD_DB", URL)
+    monkeypatch.setenv("FOOD_TEXT_MODEL", "off")
+    app = AppTest.from_file("../app.py", default_timeout=60).run()
+
+    def role(name):
+        app.segmented_control(key="role").set_value(name).run()
+        assert not app.exception
+        return app
+
+    role("Coordinator").button(key="run_matching").click().run()
+    role("Receiver")
+    next(b for b in app.button if b.key.startswith("accept_")).click().run()
+    role("Coordinator").button(key="accept_pickups").click().run()
+    assert [m.value for m in app.success][0].startswith("Sent ")
+    role("Driver")
+    assert "Next: pick up" in [s.value for s in app.subheader]
+    role("Supplier")
+    assert any(t.value.startswith("Pickup ") for t in app.text)

@@ -205,3 +205,9 @@ def test_each_ngo_without_a_driver_gets_a_sample_van_at_its_door_once(tmp_path):
                for row in added)
     assert all(row["start_lat"] == row["lat"] for row in added)
     assert add_ngo_drivers(conn) == 0
+
+
+def test_ngo_drivers_are_added_only_to_an_upgraded_database(tmp_path):
+    conn = connect(old_database(tmp_path))
+    with pytest.raises(ValueError, match="--upgrade"):
+        add_ngo_drivers(conn)
