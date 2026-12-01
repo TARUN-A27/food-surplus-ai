@@ -226,6 +226,9 @@ def _pieces(text):
         yield lead, core, tail
 
 
+_MISHEARD_LITRES = re.compile(r"(\d)\s*letters?\b", re.IGNORECASE)
+
+
 def plain(text: str) -> str:
     """The text with Hindi and Tamil food, unit and time words, and number words, swapped."""
     out = []
@@ -290,7 +293,8 @@ def plain(text: str) -> str:
         if after:  # a comma or full stop ends the number
             flush()
     flush()
-    return " ".join(word for word in out if word)
+    # The speech model often writes "litres" as "letters": after a number it means litres.
+    return _MISHEARD_LITRES.sub(r"\1 litres", " ".join(word for word in out if word))
 
 
 # ---- the time something was cooked ----

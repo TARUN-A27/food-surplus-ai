@@ -13,7 +13,7 @@ from route.runs import accept_pickups
 from store import actions, auth, manage
 from store.db import connect, create_schema
 from test_photo_classifier import favouring
-from ui import driver, maps, supplier
+from ui import driver, food_photo, maps
 
 TABS = {
     "Supplier": ["Post surplus", "My donations"],
@@ -652,9 +652,24 @@ def photo(monkeypatch):
     """Make the Supplier screen see an uploaded photo, scored by the function you pass."""
 
     def upload(scorer):
-        monkeypatch.setattr(supplier, "_model_installed", lambda: True)
+        monkeypatch.setattr(food_photo, "_model_installed", lambda: True)
         monkeypatch.setattr(st, "file_uploader", lambda *args, **kwargs: Upload())
-        monkeypatch.setattr(supplier, "score_photo", scorer)
+        monkeypatch.setattr(food_photo, "score_photo", scorer)
+
+    return upload
+
+
+@pytest.fixture
+def card_photo(monkeypatch):
+    """Make one food card's photo box, named by its key, see an upload; the others stay empty."""
+
+    def upload(key, scorer):
+        monkeypatch.setattr(food_photo, "_model_installed", lambda: True)
+        monkeypatch.setattr(
+            st, "file_uploader",
+            lambda *args, **kwargs: Upload() if kwargs.get("key") == key else None,
+        )
+        monkeypatch.setattr(food_photo, "score_photo", scorer)
 
     return upload
 
@@ -699,7 +714,7 @@ def test_a_file_that_is_not_a_photo_is_named_and_the_form_still_works(database, 
 
 
 def test_without_the_photo_extra_the_screen_says_how_to_turn_it_on(database, monkeypatch):
-    monkeypatch.setattr(supplier, "_model_installed", lambda: False)
+    monkeypatch.setattr(food_photo, "_model_installed", lambda: False)
     app = start("Supplier")
 
     assert any("uv sync --extra photo" in c.value for c in app.caption)
@@ -720,7 +735,7 @@ def sent_photo(monkeypatch, data=b"photo"):
 
     waiting = {"photo": {"name": "a.jpg", "data": base64.b64encode(data).decode()}}
     monkeypatch.setattr(
-        supplier, "_PICKER", lambda **kwargs: SimpleNamespace(photo=waiting.pop("photo", None))
+        food_photo, "_PICKER", lambda **kwargs: SimpleNamespace(photo=waiting.pop("photo", None))
     )
 
 
@@ -736,7 +751,7 @@ def test_with_a_model_server_the_photo_is_picked_in_the_page_not_uploaded(databa
 def test_a_picked_photo_is_read_like_an_uploaded_one_and_can_be_removed(
     database, model_server, monkeypatch
 ):
-    monkeypatch.setattr(supplier, "score_photo", favouring("gravy_dairy", "non_veg"))
+    monkeypatch.setattr(food_photo, "score_photo", favouring("gravy_dairy", "non_veg"))
     sent_photo(monkeypatch)
     app = start("Supplier")
 
@@ -753,7 +768,7 @@ def test_a_picked_photo_is_read_like_an_uploaded_one_and_can_be_removed(
 @pytest.mark.parametrize("sent", [None, "not base64!", "", 5, {"data": 5}])
 def test_a_picker_that_sends_nothing_usable_changes_nothing(database, model_server, monkeypatch, sent):
     monkeypatch.setattr(
-        supplier, "_PICKER",
+        food_photo, "_PICKER",
         lambda **kwargs: SimpleNamespace(photo=sent if not isinstance(sent, dict) else sent),
     )
     app = start("Supplier")
@@ -1851,3 +1866,133 @@ def test_with_nothing_open_the_food_tab_says_so(database):
     captions = [c.value for c in admin_app("Food and matches").caption]
     assert "There are no batches." in captions
     assert "There is no open offer or delivery." in captions
+
+
+# Several foods on the typed form: more are added under the first and all are confirmed together.
+
+
+def food_titles(app):
+    return [s.value for s in app.subheader if s.value.startswith("Food ")]
+
+
+def two_foods(database):
+    """Step 2 with the first food filled in (20 veg meals) and a second one added."""
+    app = at_step_two(start("Supplier"))
+    choose(app)
+    app.number_input(key="quantity_people_meals").set_value(20)
+    app.button(key="add_food").click().run()
+    assert not app.exception
+    return app
+
+
+def fill_second(app):
+    app.selectbox(key="extra_1_category_people").set_value("bread")
+    app.radio(key="extra_1_diet").set_value("veg")
+    app.number_input(key="extra_1_quantity_people_meals").set_value(10)
+
+
+def test_one_food_alone_has_no_food_number(database):
+    app = at_step_two(start("Supplier"))
+
+    assert food_titles(app) == []
+    assert "add_food" in {b.key for b in app.button}
+
+
+def test_an_added_food_starts_empty_and_continue_names_what_it_lacks(database):
+    app = two_foods(database)
+    assert food_titles(app) == ["Food 1", "Food 2"]
+    assert app.selectbox(key="extra_1_category_people").value is None
+    assert app.radio(key="extra_1_diet").value is None
+    assert app.number_input(key="extra_1_quantity_people_meals").value is None
+
+    app.button(key="to_confirm").click().run()
+
+    assert [e.value for e in app.error] == [
+        "Food 2: choose a category, choose veg or non-veg, enter a quantity."
+    ]
+    assert hidden(app) == [1, 3]
+
+
+def test_every_added_food_is_confirmed_together_with_the_first(database):
+    app = two_foods(database)
+    fill_second(app)
+    app.button(key="to_confirm").click().run()
+
+    assert hidden(app) == [1, 2]
+    shown = [m.value for m in app.markdown]
+    assert any(m.startswith("**Food 1**: Cooked meal, veg, 20 meals. Deliver by ") for m in shown)
+    assert any(m.startswith("**Food 2**: Bread and rotis, veg, 10 meals. Deliver by ") for m in shown)
+    assert app.button(key="confirm_batch").label == "Confirm 2 batches"
+
+    app.checkbox(key="tick_people_0").check()
+    app.button(key="confirm_batch").click().run()
+
+    assert not app.exception and not app.error
+    assert any(s.value.startswith("Posted 2 batches") for s in app.success)
+    assert saved(database, "SELECT COUNT(*), SUM(quantity_kg) FROM batches")[:] == (2, 12.0)
+    assert food_titles(app) == []  # a fresh form again
+    assert app.number_input(key="quantity_people_meals").value is None
+
+
+def test_an_added_food_for_another_tier_needs_its_ticks_or_nothing_is_posted(database):
+    app = two_foods(database)
+    app.selectbox(key="extra_1_tier").set_value("compost").run()
+    app.selectbox(key="extra_1_category_compost").set_value("scraps")
+    app.radio(key="extra_1_diet").set_value("veg")
+    app.number_input(key="extra_1_quantity_compost_kg").set_value(5.0)
+    app.button(key="to_confirm").click().run()
+    app.checkbox(key="tick_people_0").check()
+    app.button(key="confirm_batch").click().run()
+
+    assert any(e.value.startswith("Food 2: tick first") for e in app.error)
+    assert saved(database, "SELECT COUNT(*) FROM batches")[0] == 0
+
+    app.checkbox(key="tick_compost_0").check()
+    app.button(key="confirm_batch").click().run()
+
+    assert saved(database, "SELECT COUNT(*) FROM batches")[0] == 2
+
+
+def test_an_added_food_left_out_is_not_asked_for_or_posted(database):
+    app = two_foods(database)
+    app.checkbox(key="extra_1_out").check()
+    app.button(key="to_confirm").click().run()
+
+    assert not app.error and hidden(app) == [1, 2]
+    assert app.button(key="confirm_batch").label == "Confirm batch"
+    app.checkbox(key="tick_people_0").check()
+    app.button(key="confirm_batch").click().run()
+
+    assert any(s.value.startswith("Batch 1 posted.") for s in app.success)
+    assert saved(database, "SELECT COUNT(*) FROM batches")[0] == 1
+
+
+def test_added_foods_are_gone_after_visiting_another_role(database):
+    app = two_foods(database)
+    switch(app, "Coordinator")
+    switch(app, "Supplier")
+
+    assert food_titles(app) == []
+
+
+def test_a_photo_on_an_added_food_fills_that_food_only(database, card_photo):
+    card_photo("extra_1_photo", favouring("bread", "non_veg"))
+    app = at_step_two(start("Supplier"))
+    app.button(key="add_food").click().run()
+
+    assert app.selectbox(key="extra_1_category_people").value == "bread"
+    assert app.radio(key="extra_1_diet").value == "non_veg"
+    assert app.selectbox(key="category_people").value is None
+    assert [m.value for m in app.markdown if "Photo guess" in m.value] == [
+        "**Photo guess:** Bread and rotis, Non-veg"
+    ]
+
+
+def test_a_non_veg_photo_of_a_food_marked_veg_asks_to_check_the_diet(database, photo):
+    app = start("Supplier")
+    app.radio(key="diet").set_value("veg").run()
+    photo(favouring("cooked_meal", "non_veg"))
+    app.run()
+
+    assert app.radio(key="diet").value == "veg"
+    assert any(w.value.startswith("The photo looks non-veg") for w in app.warning)

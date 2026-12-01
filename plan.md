@@ -553,6 +553,10 @@ A later recording (2026-12-01) lost 10 kg of biryani: Qwen wrote "biry-ani" and 
 check dropped the food. Fixed; replayed, it gives 10 kg of biryani and 10 kg of gravy. Still not
 read: "before 2 hours" as a cooked time ("2 hours ago" is), and amounts whose unit was misheard.
 
+Mishearing (2026-12-01): the recorder now filters before downsampling with the browser's noise
+and echo filters off, Whisper searches five ways, and "letters" is read as litres. Checked
+with test sounds; the user's voice decides whether it helps.
+
 ## Phase 12: NGO drivers and dispatch
 
 Asked for on 2026-12-01: every NGO has its own drivers; the coordinator picks suppliers for

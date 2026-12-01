@@ -36,20 +36,46 @@ button:focus-visible { outline: 3px solid rgba(17, 17, 17, 0.5); outline-offset:
 _JS = r"""
 const sessions = new WeakMap()
 
+// Down to 16 kHz through a low-pass filter (a windowed sinc), so that higher sounds are
+// removed instead of folding down into the speech.
+function resample(sound, from, to) {
+  const ratio = from / to
+  const cut = 0.45 / Math.max(1, ratio) // cycles a sample, just under what `to` can hold
+  const half = Math.ceil(16 * Math.max(1, ratio))
+  // The filter for each of 256 places between two samples, worked out once.
+  const steps = 256
+  const filters = Array.from({ length: steps + 1 }, (_, step) => {
+    const weights = new Float32Array(2 * half + 1)
+    let total = 0
+    for (let j = 0; j <= 2 * half; j++) {
+      const x = j - half - step / steps
+      const sinc = x === 0 ? 2 * cut : Math.sin(2 * Math.PI * cut * x) / (Math.PI * x)
+      weights[j] = sinc * (0.54 + 0.46 * Math.cos(Math.PI * x / half))
+      total += weights[j]
+    }
+    return weights.map((weight) => weight / total)
+  })
+  const out = new Float32Array(Math.floor(sound.length / ratio))
+  for (let i = 0; i < out.length; i++) {
+    const at = i * ratio
+    const whole = Math.floor(at)
+    const weights = filters[Math.round((at - whole) * steps)]
+    const start = whole - half
+    const end = Math.min(2 * half, sound.length - 1 - start)
+    let sum = 0
+    for (let j = Math.max(0, -start); j <= end; j++) sum += sound[start + j] * weights[j]
+    out[i] = sum
+  }
+  return out
+}
+
 function wavBase64(chunks, rate) {
   const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0)
   const all = new Float32Array(length)
   let offset = 0
   for (const chunk of chunks) { all.set(chunk, offset); offset += chunk.length }
-  const ratio = rate / 16000
-  const samples = new Int16Array(Math.floor(length / ratio))
-  for (let i = 0; i < samples.length; i++) {
-    const start = Math.floor(i * ratio)
-    const end = Math.min(length, Math.floor((i + 1) * ratio))
-    let sum = 0
-    for (let j = start; j < end; j++) sum += all[j]
-    samples[i] = Math.max(-1, Math.min(1, sum / Math.max(1, end - start))) * 32767
-  }
+  const samples = Int16Array.from(resample(all, rate, 16000),
+    (v) => Math.max(-1, Math.min(1, v)) * 32767)
   const bytes = new Uint8Array(44 + samples.length * 2)
   const view = new DataView(bytes.buffer)
   const text = (at, words) => [...words].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)))
@@ -99,8 +125,10 @@ export default function recorder(component) {
   async function start() {
     let stream
     try {
+      // The filters made for calls blur words for the speech model, so they are off. The
+      // level control stays, so a quiet voice still carries.
       stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true },
       })
     } catch (error) {
       show('Tap to speak', 'The microphone is blocked. Allow it in the browser, then tap again.', false)

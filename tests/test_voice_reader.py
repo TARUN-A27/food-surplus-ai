@@ -318,3 +318,9 @@ def test_the_same_dish_cooked_or_kept_differently_stays_two_foods(first, second)
     answer = model(*(food(each) for each in words))
 
     assert len(read_speech(" and ".join(words), NIGHT, answer).items) == 2
+
+
+@pytest.mark.parametrize("word", ["miryani", "miriyane", "miriáni", "brianne"])
+def test_biryani_as_the_voice_model_has_misheard_it_is_still_a_cooked_meal(word):
+    [item] = read_speech(f"10 kg of veg {word}", NIGHT, lambda text: None).items
+    assert (item.category.value, item.quantity.value) == ("cooked_meal", (10, "kg"))
