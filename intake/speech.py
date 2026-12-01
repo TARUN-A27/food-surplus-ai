@@ -12,11 +12,11 @@ import os
 import wave
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import cache
 
 import numpy as np
 
 from intake import model_client
+from intake.once import once
 
 MODEL = "openai/whisper-large-v3-turbo"
 REVISION = "41f01f3fe87f28c78e2fbf8b568835947dd65ed9"
@@ -67,7 +67,7 @@ def _load_from(**options):
     return processor, model.float().eval()
 
 
-@cache
+@once
 def _load():
     # Left on, the library asks the network in the background even for the saved copy.
     os.environ.setdefault("DISABLE_SAFETENSORS_CONVERSION", "1")

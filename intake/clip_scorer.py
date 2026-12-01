@@ -7,9 +7,10 @@ network. The photo is read in memory, never saved, and never sent anywhere (NFR-
 
 import io
 import os
-from functools import cache
 
 from PIL import Image, ImageOps
+
+from intake.once import once
 
 MODEL = "openai/clip-vit-base-patch32"
 
@@ -25,7 +26,7 @@ def _load_from(**options):
     return model, processor
 
 
-@cache
+@once
 def _load():
     # Left on, the library asks the network in the background after loading, even for the saved
     # copy, and fetches the weights a second time.

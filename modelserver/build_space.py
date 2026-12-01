@@ -19,6 +19,7 @@ FILES = [
     "intake/__init__.py",
     "intake/clip_scorer.py",
     "intake/model_client.py",
+    "intake/once.py",
     "intake/photo_classifier.py",
     "intake/photo_head.py",
     "intake/photo_head.json",

@@ -14,6 +14,24 @@ rediscovers them.
 
 ---
 
+### 2026-12-01: a recording sent just after start-up failed with an ImportError (Claude)
+- **Symptom:** the first recording after `run-local.ps1` started the app left `ImportError: cannot
+  import name 'WhisperForConditionalGeneration' from 'transformers'` in the server log (seen once
+  in a browser test, about 20 s after the first page opened), and the screen showed an error
+  instead of the voice result.
+- **Root cause:** the background warm-up (`_warm_models` in `app.py`) loads the photo and voice
+  models in a thread while a request may load the same model. `functools.cache` takes no lock, so
+  two threads ran `from transformers import ...` together and the library's lazy imports failed
+  in one of them (or the voice model, 1.6 GB, loaded twice).
+- **Fix:** `intake/once.py`: `once` replaces `cache` on both `_load` functions
+  (`intake/speech.py`, `intake/clip_scorer.py`). One lock is shared by all models and is taken
+  only while a model is not loaded yet, so a caller waits for the load in progress and then uses
+  it; a model already loaded is never held up. The model-server Space builder lists files by
+  name, so `intake/once.py` is in `FILES` of `modelserver/build_space.py` too (`tests/test_model_space.py`
+  fails without it).
+- **Verify:** `tests/test_once.py`. Reproduced with a thread that starts the warm-up and a
+  "request" 0.5 s later: the ImportError before, the voice model ready after 9 s with the fix.
+
 ### 2026-12-01: spoken food came out garbled or lost its amount (Claude)
 - **Symptom:** in the user's recordings "curd" came out as "code", "litres" as "letters" (so
   the amount was left empty), "biryani" as "miryani", and some clips as nonsense.
