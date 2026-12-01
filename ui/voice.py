@@ -142,11 +142,11 @@ def review(conn, donor_id: int, now: datetime, log_path) -> None:
     shared = times.pop() if len(times) == 1 else None  # offered to foods that had no time
     added = voice.get("added", 0)
     items = [*reading.items, *[None] * added]  # None: a card the supplier added
-    foods = [
-        details
+    cards = (
+        food_card(f"voice_{take}_{number}", number, item, voice["tier"], shared, now)
         for number, item in enumerate(items, 1)
-        if (details := food(f"voice_{take}_{number}", number, item, voice["tier"], shared, now))
-    ]
+    )
+    foods = [details for details in cards if details]  # None: left out
     st.button("Add another food", key="voice_add_food", on_click=_add)
     ticked = {}
     for tier in shelf_life.TIERS:
@@ -210,7 +210,7 @@ def _photo(prefix, item):
     return seen
 
 
-def food(prefix, number, item, default_tier, shared_time, now, boxed=True):
+def food_card(prefix, number, item, default_tier, shared_time, now, boxed=True):
     """One food's card. `prefix` names its widgets. `item` is what was heard, or None for a
     food added by hand. `boxed` is off inside the typed form, which is a card already.
     Returns the food's details, or None when left out."""
@@ -238,7 +238,8 @@ def food(prefix, number, item, default_tier, shared_time, now, boxed=True):
                 "Category", categories, index=categories.index(heard) if heard else None,
                 format_func=CATEGORY_LABELS.get, placeholder="Choose a category", key=key,
             )
-            if item and "scraps" in (item.category.value, item.category.guess) and tier != "compost":
+            said_scraps = item and "scraps" in (item.category.value, item.category.guess)
+            if said_scraps and tier != "compost":
                 st.caption("Scraps can only go to compost.")
             elif photo and photo.category == "scraps" and tier != "compost":
                 st.info("The photo looks like plate scraps. Choose Compost to use that category.")
@@ -267,8 +268,9 @@ def food(prefix, number, item, default_tier, shared_time, now, boxed=True):
             amount_said = item.quantity.value if item else None
             unit = "kg"
             if tier == "people":
+                said_unit = amount_said[1] if amount_said else "meals"
                 unit = st.radio(
-                    "Quantity in", UNITS, index=UNITS.index(amount_said[1] if amount_said else "meals"),
+                    "Quantity in", UNITS, index=UNITS.index(said_unit),
                     format_func=str.capitalize, horizontal=True, key=f"{prefix}_unit",
                 )
             in_meals = unit == "meals"

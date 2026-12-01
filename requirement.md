@@ -58,7 +58,7 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | FR-1 | Pick a role (Supplier, Receiver, Driver, Coordinator or Admin), then which donor, receiver or vehicle. No login when run on this computer; the hosted app signs people in (FR-33) | Must |
 | FR-2 | A donor posts a batch: tier, category, diet, quantity (at most 10,000 kg *(proposed)*; for people, typed in meals or kg *(proposed)*), cooked time (a time later than now means yesterday *(proposed)*; category and diet start empty) and storage (room temperature or chilled; storage is *(proposed)*) | Must |
 | FR-3 | A typed sentence fills the batch form (AI text intake), using a model on the computer with word rules, and the rules alone when the model is missing. Veg is never filled, only offered as a guess | Must |
-| FR-4 | A photo suggests category and diet, with a confidence score (AI photo intake). It fills only empty fields it is sure about, and never veg | Must |
+| FR-4 | A photo suggests category and diet, with a confidence score (AI photo intake), on the typed form and on each food card (FR-41). It fills only empty fields it is sure about, and never veg. A photo sure of non-veg on a food marked veg asks the supplier to check *(proposed)* | Must |
 | FR-5 | A low-confidence suggestion is marked and left for the person to choose, showing the guess | Must |
 | FR-6 | The expiry deadline is shown before the donor confirms | Must |
 | FR-7 | Only batches the donor has confirmed enter matching | Must |
@@ -95,6 +95,7 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | FR-38 | A vehicle belongs to one NGO (its own driver) or is shared. An NGO with vehicles of its own is served only by them; other receivers by shared ones. Only food vehicles can belong to an NGO, and an admin sets it *(proposed)* | Must |
 | FR-39 | The coordinator picks a driver and sees the accepted pickups that vehicle can take, with the best plan ticked and the 3 best marked (under 30 minutes to spare first, then the soonest reached). They tick any number, see the order, times and route, and accept them all or none. The Matches tab says how many accepted deliveries still need a driver. Nothing reaches a driver without Accept *(proposed)* | Must |
 | FR-40 | A driver sees the next stop on a map with the route, its distance and time, a button that opens Google Maps directions and **Picked up**, then the later stops in order. Without a good position the distance is from the last pickup, else from the vehicle's base *(proposed)* | Must |
+| FR-41 | A supplier can add more foods under the typed form and on the spoken list. Each added food has its own fields and photo, and can be left out. All are confirmed together or none, with the safety ticks of every tier among them *(proposed)* | Must |
 
 ## 5. Data
 

@@ -358,7 +358,7 @@ def _post(conn, donor_id, now, voice_log):
                 "cooked_at": cooked_at, "storage": storage,
             }
             more = [
-                voice.food(f"extra_{extra}", number, None, tier, None, now, boxed=False)
+                voice.food_card(f"extra_{extra}", number, None, tier, None, now, boxed=False)
                 for number, extra in enumerate(extras, 2)
             ]
             foods = [first, *filter(None, more)]  # None: left out
