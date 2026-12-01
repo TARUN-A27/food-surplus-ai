@@ -307,14 +307,17 @@ _TIME = re.compile(
     re.IGNORECASE,
 )
 _NOT_AN_AMOUNT = r"(?![\d.:])(?!\s*(?:kg|kilos?|plates?|people|persons?|meals?|servings?|litres?|liters?))"
+_MADE_AT = r"(?:cooked|made|prepared)\s+(?:at|around)\s+"
 # "morning 8", "8 in the morning", "made at 12": a time said without "o'clock".
 _LOOSE = (
     re.compile(rf"(?:morning|afternoon|evening|night)\s+(\d{{1,2}}){_NOT_AN_AMOUNT}"),
     re.compile(r"(?<![\d.:])(\d{1,2})\s+in\s+the\s+(?:morning|afternoon|evening|night)"),
-    re.compile(
-        rf"(?:cooked|made|prepared)\s+(?:at|around)\s+(\d{{1,2}}){_NOT_AN_AMOUNT}"
-    ),
+    re.compile(rf"{_MADE_AT}(\d{{1,2}}){_NOT_AN_AMOUNT}"),
 )
+# Whisper writes "twelve thirty" as "12.30". After "made at" that is a time, so it is read as
+# "12:30"; anywhere else, or before an amount word, 12.30 could be an amount. A full stop after
+# the minutes ends the sentence.
+_DOTTED = re.compile(rf"({_MADE_AT}[1-9]\d?)\.(\d\d)(?=\.|{_NOT_AN_AMOUNT})")
 
 
 def _minutes(text):
@@ -345,8 +348,8 @@ def _of_day(hour, minute, half_of_day, said, now):
 
 def heard_time(text: str, now: datetime) -> time | None:
     """The first time food was cooked that is said, such as "1 o'clock", "8 in the morning",
-    "13:30" or "two hours ago"; else None."""
-    said = plain(text).lower()
+    "13:30", "made at 12.30" or "two hours ago"; else None."""
+    said = _DOTTED.sub(r"\1:\2", plain(text).lower())
     if ago := _AGO.search(said):
         then = now - timedelta(hours=float(ago[1]))
         return time(then.hour, then.minute)
