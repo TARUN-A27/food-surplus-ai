@@ -46,10 +46,15 @@ NON_VEG = _words(
     r"|nihari|haleem|muttai|mutta|motte|guddu|gudlu"
 )  # not "ham": in Hinglish it means "we"
 VEG = _words(r"veg|vegetarian|shakahari")
+# Its spellings, and how the speech model has misheard it.
+_BIRYANI = (
+    "biryani|biriyani|biriani|biriyan|briyani|miryani|miriyani|miriani|miri\u00e1ni|miryane"
+    "|miriyane|brianne"
+)
 CATEGORY_WORDS = {
     category: _words(pattern)
     for category, pattern in {
-        "cooked_meal": r"rice|chawal|biryani|biriyani|biriani|biriyan|briyani|pulao|pulav"
+        "cooked_meal": rf"rice|chawal|{_BIRYANI}|pulao|pulav"
         r"|pilaf|pilav|khichdi|khichri|noodles|pasta|upma|poha|pongal|idlis?|dosas?|thalis?"
         r"|poriyal|fry|fries|roast|kebabs?|cutlets?|vadas?|vadai|bonda|bajji|pakor[ai]s?"
         r"|samosas?|sandwich(?:es)?",
@@ -86,7 +91,7 @@ VEG_DISHES = _words(
     r"|chole|kadhi|saag|vegetables?|veggies|fruits?|salad"
 )
 EITHER = _words(
-    r"curry|curries|gravy|gravies|kurma|korma|biryani|biriyani|biriani|biriyan|briyani|pulao"
+    rf"curry|curries|gravy|gravies|kurma|korma|{_BIRYANI}|pulao"
     r"|pulav|pilaf|pilav|fried\s+rice|noodles|pasta|soup|stew|fry|fries|roast|kebabs?|cutlets?"
     r"|samosas?|sandwich(?:es)?|thalis?|meals|salna|salan|kofta"
 )

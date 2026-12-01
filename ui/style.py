@@ -89,8 +89,8 @@ button[data-testid^="stBaseButton"], a[data-testid^="stBaseLinkButton"],
 .deliver { display: flex; flex-direction: column; gap: 2px; font-variant-numeric: tabular-nums; }
 .deliver small { color: #55585C; font-size: 14px; }
 .deliver strong { font-size: 40px; line-height: 1.1; color: #111111; }
-.deliver.phone-only { display: none; }
-@media (max-width: 640px) { .deliver.phone-only { display: flex; } }
+.deliver.phone-only, .st-key-phone_list { display: none; }
+@media (max-width: 640px) { .deliver.phone-only, .st-key-phone_list { display: flex; } }
 .brand img, .strip img { display: block; }
 .share { display: flex; gap: 3px; height: 28px; border-radius: 8px; overflow: hidden;
   background: #EFEFEF; }

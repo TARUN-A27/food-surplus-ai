@@ -2,10 +2,12 @@
 
 import io
 import wave
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from intake import speech
 from intake.speech import transcribe
 
 
@@ -75,3 +77,25 @@ def test_two_channels_are_mixed_and_a_long_recording_is_cut_at_thirty_seconds():
     transcribe(recording(seconds=40, channels=2), "en", recognise)
 
     assert len(seen[0][0]) == 16000 * 30
+
+
+def test_the_model_weighs_several_ways_of_hearing_each_sentence(monkeypatch):
+    pytest.importorskip("torch")
+    asked = {}
+
+    class Processor:
+        def __call__(self, audio, **options):
+            return SimpleNamespace(input_features="features", attention_mask="mask")
+
+        def batch_decode(self, words, **options):
+            return [" 6 litres of curd "]
+
+    class Model:
+        def generate(self, features, **options):
+            asked.update(options)
+            return "words"
+
+    monkeypatch.setattr(speech, "_load", lambda: (Processor(), Model()))
+
+    assert speech.recognise_here(np.zeros(16000, dtype=np.float32), "en") == "6 litres of curd"
+    assert (asked["num_beams"], asked["language"], asked["task"]) == (5, "en", "transcribe")
