@@ -24,7 +24,7 @@ CLOCK = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 class Field:
     column: str
     label: str
-    kind: str  # "text", "number", "choice" or "clock"
+    kind: str  # "text", "number", "choice", "clock" or "owner" (an NGO's id, or None)
     choices: dict | None = None  # a choice: stored value -> words
     low: float | None = None  # a number's smallest and largest value
     high: float | None = None
@@ -76,7 +76,10 @@ TABLES = {
             Field("closes", "Closes", "clock", default="20:00"),
             Field("accepts_diet", "Diet accepted", "choice", DIETS, default="any"),
         ),
-        (("matches", "receiver_id", "offer or delivery", "offers and deliveries"),),
+        (
+            ("matches", "receiver_id", "offer or delivery", "offers and deliveries"),
+            ("vehicles", "receiver_id", "vehicle", "vehicles"),
+        ),
     ),
     "vehicles": Table(
         "vehicles", "vehicle", "vehicles",
@@ -88,6 +91,7 @@ TABLES = {
                   lock="planned"),
             Field("use", "Use", "choice", {"food": "Food", "waste": "Waste and compost"},
                   default="food", lock="always"),
+            Field("receiver_id", "NGO", "owner", lock="planned"),
             *_place("start_"),
         ),
         (("matches", "vehicle_id", "delivery", "deliveries"),),
@@ -104,6 +108,7 @@ PROBLEMS = {  # a broken rule in the table (store/db.py) -> words
     "valid_closes": "the closing time must look like 20:00",
     "opens_before_closes": "the opening time must be before the closing time",
     "only_ngos_limit_diet": "only NGOs can limit the diet",
+    "only_food_vehicles_belong": "only a food vehicle can belong to an NGO",
 }
 EXPORTS = ("donors", "receivers", "vehicles", "batches", "matches")  # never users: hashes
 
@@ -135,6 +140,10 @@ def _clean(field: Field, value):
         if field.high is not None and not field.low <= number <= field.high:
             raise ValueError(f"{label} must be between {field.low:g} and {field.high:g}")
         return number
+    if field.kind == "owner":
+        if value is not None and type(value) is not int:
+            raise ValueError("Choose an NGO, or Shared")
+        return value
     if field.kind == "choice":
         if value not in field.choices:
             raise ValueError(f"Choose a value for {label.lower()}")
@@ -142,6 +151,19 @@ def _clean(field: Field, value):
     if not CLOCK.fullmatch(str(value)):
         raise ValueError(f"{label} must look like 08:30")
     return str(value)
+
+
+def _check_owner(conn, row: dict) -> None:
+    """A vehicle that belongs to someone belongs to an NGO, and carries food."""
+    if row.get("receiver_id") is None:
+        return
+    ngo = conn.execute(
+        "SELECT 1 FROM receivers WHERE id = ? AND type = 'ngo'", (row["receiver_id"],)
+    ).fetchone()
+    if ngo is None:
+        raise ValueError("Choose an NGO, or Shared")
+    if row["use"] != "food":
+        raise ValueError("Only a food vehicle can belong to an NGO")
 
 
 def _problem(error: sqlite3.IntegrityError) -> str:
@@ -170,6 +192,7 @@ def add_row(conn, table: str, values: dict) -> int:
     """Add a donor, receiver or vehicle and return its id."""
     spec = _table(table)
     cleaned = {f.column: _clean(f, values.get(f.column)) for f in spec.fields}
+    _check_owner(conn, cleaned)
     marks = ", ".join("?" for _ in cleaned)
     try:
         with conn:
@@ -200,6 +223,7 @@ def change_row(conn, table: str, row_id: int, values: dict) -> None:
             raise ValueError(
                 f"{field.label} cannot change while a delivery is planned for this {spec.noun}"
             )
+    _check_owner(conn, cleaned)
     sets = ", ".join(f"{column} = ?" for column in cleaned)
     try:
         with conn:

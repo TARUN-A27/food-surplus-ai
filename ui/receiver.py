@@ -84,7 +84,7 @@ def _incoming(conn, me, now):
             _offer(conn, match, tier, now)
     with side:
         if accepted:
-            st.subheader("On the way")
+            st.subheader("Accepted")
         for match in accepted:
             _on_the_way(conn, match, tier, now)
         _needs_today(me, offers + accepted)
@@ -121,6 +121,8 @@ def _on_the_way(conn, match, tier, now):
         if match["vehicle_id"]:
             st.text(f"Vehicle: {match['vehicle_name']}")
             live.van(database_file(conn), match["id"], "dropoff")
+        else:
+            st.caption("No driver yet. The coordinator sends one.")
         in_meals = tier == "people"
         offered = match["quantity_kg"]
         amount = st.number_input(

@@ -15,7 +15,7 @@ from impact.counter import totals
 from intake.feed_check import SAFE_ITEM
 from intake.units import IST
 from match.runs import run_matching
-from route.runs import plan_pickups
+from route.runs import accept_pickups, options, plan_for
 from store import actions, cloud, queries
 from store.db import DATA_DIR, SCHEMA, SCHEMA_VERSION, connect, create_schema, open_database, seed
 
@@ -149,7 +149,10 @@ def test_a_match_goes_from_offer_to_a_planned_route_and_a_received_delivery(pg):
     assert run_matching(pg, NOW)
     for offer in [m for m in queries.all_matches(pg) if m["status"] == "offered"][:2]:
         actions.answer_offer(pg, offer["id"], True, NOW)
-    plan_pickups(pg, NOW)
+    for vehicle in queries.vehicles(pg):
+        ids = [option.match_id for option in options(pg, vehicle["id"], NOW)]
+        if best := [trip.match_id for trip in plan_for(pg, vehicle["id"], ids, NOW).trips]:
+            accept_pickups(pg, vehicle["id"], best, NOW)
 
     planned = [m for m in queries.all_matches(pg) if m["status"] == "accepted" and m["vehicle_id"]]
     assert planned, "no accepted match was given a vehicle"

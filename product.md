@@ -29,7 +29,8 @@ The people and animals who eat the food are served by the receiver and have no s
 2. The app works out the expiry deadline from a shelf-life table.
 3. The coordinator runs matching.
 4. Receivers accept or reject. Rejected and unanswered food is matched again.
-5. Accepted food gets pickup routes. Compost travels in its own vehicles.
+5. The coordinator picks an NGO's driver and accepts suppliers for them from a suggested
+   plan; the driver follows a map with directions. Compost travels in its own vehicles.
 6. The receiver confirms what arrived, and the waste-avoided counter moves.
 7. Food that misses its deadline can move down to animals or compost, once a person confirms.
 

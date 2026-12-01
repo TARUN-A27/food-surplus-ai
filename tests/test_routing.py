@@ -1,9 +1,10 @@
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 import pytest
 
 from intake.units import IST
-from route.routing import FreeVehicle, Job, Plan, Trip, plan_routes
+from route.routing import FreeVehicle, Job, Plan, Trip, alone, plan_routes, servable
 
 NOW = datetime(2026, 12, 1, 12, 0, tzinfo=IST)
 DONOR = (12.97, 77.59)
@@ -22,8 +23,8 @@ def job(id=1, tier="people", need="insulated", kg=20, minutes=120, pickup=DONOR,
     return Job(id, tier, need, kg, deadline, pickup, dropoff, opens, closes)
 
 
-def van(id=1, use="food", insulated=True, kg=100, place=DONOR, free_at=NOW):
-    return FreeVehicle(id, use, insulated, kg, *place, free_at)
+def van(id=1, use="food", insulated=True, kg=100, place=DONOR, free_at=NOW, owner=None):
+    return FreeVehicle(id, use, insulated, kg, *place, free_at, owner)
 
 
 def test_one_delivery_is_timed_from_the_vehicle_base():
@@ -113,3 +114,43 @@ def test_no_stop_is_planned_before_now():
     now = NOW + timedelta(seconds=30)
     [trip] = plan_routes([job()], [van(free_at=now)], now).trips
     assert trip.pickup_at >= now
+
+
+def test_a_job_goes_only_to_a_vehicle_of_its_pool():
+    theirs = replace(job(), pool=7)
+    assert plan_routes([theirs], [van()], NOW).impossible == [1]
+    assert plan_routes([job()], [van(owner=7)], NOW).impossible == [1]
+    assert plan_routes([theirs], [van(owner=7)], NOW).trips
+
+
+@pytest.mark.parametrize(
+    "the_job, vehicle",
+    [
+        (job(), van()),
+        (job(pickup=EAST), van(place=WEST, free_at=at(12, 30))),
+        (job(opens="13:00", minutes=180), van()),
+    ],
+)
+def test_one_job_alone_is_timed_as_the_planner_times_it(the_job, vehicle):
+    [trip] = plan_routes([the_job], [vehicle], NOW).trips
+    assert alone(the_job, vehicle, NOW) == trip
+
+
+@pytest.mark.parametrize(
+    "the_job, vehicle",
+    [
+        (job(minutes=2), van()),  # too late
+        (job(kg=150), van()),  # too heavy
+        (job(), van(use="waste")),
+        (job(), van(owner=7)),
+        (job(opens="16:00", minutes=300), van()),  # opens more than 3 hours from now
+    ],
+)
+def test_one_job_alone_that_cannot_be_taken_now_has_no_trip(the_job, vehicle):
+    assert alone(the_job, vehicle, NOW) is None
+
+
+def test_a_job_whose_receiver_opens_much_later_can_still_be_served():
+    assert servable(job(opens="16:00", minutes=300), [van()], NOW)
+    assert not servable(job(minutes=2), [van()], NOW)
+    assert not servable(job(), [], NOW)

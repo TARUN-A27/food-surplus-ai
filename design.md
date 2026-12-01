@@ -27,7 +27,8 @@ same day in the Ledger look.** Items marked *(proposed)* have not been agreed.
   in view on every screen, and the bar wraps on a phone. Streamlit's Deploy button is hidden.
 - **Main area:** one tab per screen, each with one page title, in a centred column up to
   1180 px. Two-column screens put the main task left and the summary or table right. A receiver
-  opens on Incoming food.
+  opens on Incoming food. The top bar's picker first opens on a supplier, receiver or vehicle
+  that has something to do.
 - **Cards:** white, 14 px corners, a light edge. No shadows, gradients or emoji.
 - **Phone:** columns stack, and the four counts sit two to a row.
 
@@ -100,13 +101,13 @@ Figures in the "Deliver by" time and the Impact legend are tabular.
 | 1 | Supplier: Post surplus | Three steps beside "Your batch so far" (below it on a phone): **Who it's for** (three large choices, then "Or say it all" with a language choice and a microphone that stops by itself); **The food** (message box, photo, category, diet, quantity, cooked at, storage); **Check and confirm** (the large "Deliver by", the tier's ticks) | Continue, then Confirm batch | Continue names everything missing; a refused batch says why | 2 to 8, 24, 25, 27, 28 |
 | 1a | Supplier: Check what I heard | The language and words heard, then a card per food (its words, who it is for, category, diet, quantity, cooked at, storage, deadline, "Leave this out") and the safety ticks for each tier; a time said fills "Cooked at", one said for another food is offered as "Use 13:00", and a later time chosen is warned about | Post N batches (all or none), Back | "I didn't hear anything."; each food says what is missing | 29 |
 | 2 | Supplier: My donations | 20 batches, open ones first, as cards two to a row: tier, status, deadline, who has it, pickup time and vehicle; the move-down box on a missed one | none | "No donations yet. Post your first surplus." | 9, 26 |
-| 3 | Receiver: Incoming food | Offers as cards, nearest deadline first, with food, donor, travel time and time to answer; beside them "On the way" and "Your needs today" | Accept (Reject beside it); Confirm received | "No offers right now." | 11 to 13 |
+| 3 | Receiver: Incoming food | Offers as cards, nearest deadline first, with food, donor, travel time and time to answer; beside them "Accepted" (each with its driver, or "No driver yet") and "Your needs today" | Accept (Reject beside it); Confirm received | "No offers right now." | 11 to 13 |
 | 4 | Receiver: My needs | Receiver type, capacity, diet (NGOs), receiving hours, in one card | Save needs | A refused value says why | 10 |
-| 5 | Coordinator: Matches | Headline of batches needing an offer; counts of Waiting, Offered, On the way and Expired; food not offered yet; offers and deliveries | Run matching | "Everything open has been offered." and "No offers yet. Run matching." | 14 to 17 |
-| 6 | Coordinator: Routes | A card per vehicle with its stops (time, pick up or drop off, place, food, quantity, deliver by); waiting and dropped | Plan routes | "Nothing accepted yet." | 18, 19 |
+| 5 | Coordinator: Matches | Headline of batches needing an offer; counts of Waiting, Offered, On the way and Expired; how many accepted deliveries need a driver; food not offered yet; offers and deliveries, with how long a receiver has to answer. A run that makes no offer says why | Run matching | "Everything open has been offered." and "No offers yet. Run matching." | 14 to 17 |
+| 6 | Coordinator: Routes | A driver picker; that driver's waiting pickups as cards (supplier and drop-off, food, minutes and km to reach, time to spare, deadline), the 3 best marked and the best plan ticked; **Your selection** with the finish time, the stops in order and a map; then each vehicle's planned stops, pickups nobody can deliver, pickups waiting for later, and dropped | Accept N pickups; Use the best plan; Drop delivery | "Nothing accepted yet.", "No pickups waiting for this driver. …", "Tick a pickup to see the route." | 18, 19, 39 |
 | 7 | Coordinator: Impact | Total kept out of landfill; a bar and figures for people, animals and compost; confirmed deliveries | none | "0 kg kept out of landfill", "Nothing confirmed yet." | 20 |
 | 8 | Sign in (hosted app) | A username and a password, nothing else | Sign in | "Wrong username or password.", "Too many wrong tries. Try again in 5 min." | 33 |
-| 9 | Driver: Your stops | Share my location (start and stop), then the vehicle's stops in order | Start sharing; Picked up | "No stops planned for this vehicle. The coordinator plans routes." | 29 to 32 |
+| 9 | Driver: Your stops | Share my location (start and stop); the next stop with its map, route, distance and time; then the later stops in order; a warning when the phone's position is too rough to use | Open in Google Maps; Picked up; Start sharing | "No stops yet. The coordinator sends pickups to this vehicle." | 29 to 32, 40 |
 | 10 | Admin: Overview | Counts of donors, receivers, vehicles, batches, matches and accounts, what is in each, and a CSV download for each data table | none | none | 34 |
 | 11 | Admin: Donors, Receivers, Vehicles | The rows as a table, then Add and Change or remove (fields that cannot change now are greyed out and named; removing needs a tick) | Add; Save changes | A refused change says why; "No donors yet." | 34, 36 |
 | 12 | Admin: Accounts | Every account with its role, what it acts for and whether it is locked; make an account, a new password (shown once), unlock, remove | Make account | "No accounts yet." | 35 |

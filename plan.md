@@ -7,14 +7,14 @@ Last updated: 2026-12-01.
 
 ## Current focus
 
-Voice intake (Phase 11) is built on branch `feat/voice-intake` and waits for the user's test.
-The screens are redrawn in the monochrome Ledger look and the app is named sur⁺ (branch
-`feat/ledger-redesign`, see Redesign below). Phases 0 to 6 are built: a batch goes from a supplier's post (typed by hand, or filled from a
-message or a photo) through matching, acceptance and pickup routes to a receiver's receipt,
-and the waste counter moves. Next: the team reviews and merges the open pull requests, scores
-text intake on real messages, and checks the photo labels before measuring the accuracy
-again. The tier hours, the feed check, 0.4 kg per meal and 5 minutes of loading are
-unverified placeholders (open question 1).
+NGO drivers, the coordinator's selection screen and the driver map (Phase 12) are built on
+branch `feat/driver-dispatch`; the Supabase database still needs its new column and drivers.
+Voice intake (Phase 11) is in `main` and waits for the user's test. Phases 0 to 10 are in
+`main`: a batch goes from a supplier's post (typed, or filled from a message, a photo or a
+recording) through matching, acceptance and a route to a receiver's receipt, and the waste
+counter moves. Next: score text intake on real messages and check the photo labels. The tier
+hours, the feed check, 0.4 kg per meal and 5 minutes of loading are unverified placeholders
+(open question 1).
 
 ## Phases
 
@@ -32,6 +32,7 @@ unverified placeholders (open question 1).
 | 9 | Hosting: a sign-in page with demo logins, and a Docker image | built; the image ran here and was signed in to; not live until someone makes the host account |
 | 10 | The Admin panel: manage the data and the accounts | built and tested; used in a browser on Supabase; not tried on a real phone |
 | 11 | AI-3: voice intake | built, the user's test open |
+| 12 | NGO drivers, coordinator selection and the driver map | built and tried on this computer; Supabase upgrade and a real phone open |
 
 After Phase 1 fixes the batch record, phases 5 and 6 can run in parallel with 2 and 3.
 
@@ -529,6 +530,34 @@ A later recording (2026-12-01) lost 10 kg of biryani: Qwen wrote "biry-ani" and 
 check dropped the food. Fixed; replayed, it gives 10 kg of biryani and 10 kg of gravy. Still not
 read: "before 2 hours" as a cooked time ("2 hours ago" is), and amounts whose unit was misheard.
 
+## Phase 12: NGO drivers and dispatch
+
+Asked for on 2026-12-01: every NGO has its own drivers; the coordinator picks suppliers for
+them, with the best choice by time and route; the driver follows a map like a delivery app,
+on the existing Supabase tables. [Design](docs/superpowers/specs/2026-12-01-driver-dispatch-design.md)
+(approved) and [plan](docs/superpowers/plans/2026-12-01-driver-dispatch.md). FR-38 to FR-40,
+NFR-11; changes FR-14, FR-18, FR-19 and FR-23.
+
+- [x] Schema 7: a vehicle can belong to an NGO; `python -m store.db --upgrade` keeps the rows
+- [x] Matching and planning use only the vehicles that may carry each receiver's food
+- [x] Coordinator Routes tab: driver picker, 3 best marked, best plan ticked, route map,
+  all-or-nothing Accept; the Plan routes button is gone
+- [x] Driver screen: the next stop on a map with distance, time and Google Maps directions
+- [x] Road line from the public OSRM server, straight lines without it
+- [x] Workflow check across all five screens (`tests/test_flows.py` and a browser walk): a
+  position rougher than 500 m is not used, pickers open where the work is, and the Matches
+  tab says what needs doing next
+- [ ] Supabase: after everyone has this code, run `--upgrade --ngo-drivers` (skill.md); the
+  `sur_app` login owns the tables, so it runs with `.env`
+- [ ] Try it on a real phone
+
+Known gaps, none of which breaks a rule:
+
+- Planned times and the ranking use straight lines at 25 km/h; the road distance on the map
+  can differ, and the screens say which is which.
+- A pickup cannot be taken back from a driver on the Routes tab; the Admin panel can drop it.
+- The public route server has no promise of uptime and allows light use only.
+
 ## Stretch
 
 - Batch passport: QR code, handoff timestamps, arrival photo check
@@ -564,6 +593,8 @@ read: "before 2 hours" as a cooked time ("2 hours ago" is), and amounts whose un
 | 2026-12-01 | Vehicle tracking uses the driver's phone GPS, not a simulation. The app keeps only the latest position, deletes it when sharing stops, and stays on localhost unless someone opens it on purpose. |
 | 2026-11-30 | Voice: Whisper large-v3-turbo on this computer, several foods per recording, one Post for the checked list, recordings not saved, their text logged. |
 | 2026-12-01 | Voice: the supplier chooses the language (detection dropped); the recorder stops after a pause; veg filled only for a clearly vegetarian meal and a spoken time filled, for spoken food only. |
+| 2026-12-01 | Each NGO has its own drivers. The coordinator, not the app, gives pickups to a driver, after the NGO accepted the food. An NGO with no driver of its own uses the shared vans. |
+| 2026-12-01 | Road lines come from the free OSRM demo server and directions from a Google Maps link; no key. Planning still uses straight lines. |
 
 ## Open questions
 

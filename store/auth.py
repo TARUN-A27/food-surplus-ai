@@ -105,14 +105,16 @@ def create_demo_users(conn) -> list[dict]:
     """Replace every account with two per role, and return them with their new passwords.
 
     Suppliers act for the first two donors, receivers for the first two receivers and drivers
-    for the first two food vehicles. Coordinators and admins act for no one.
+    for the first two food vehicles, NGOs' own ones first. Coordinators and admins act for
+    no one.
     """
     parties = {
         "supplier": [r[0] for r in conn.execute("SELECT id FROM donors ORDER BY id LIMIT 2")],
         "receiver": [r[0] for r in conn.execute("SELECT id FROM receivers ORDER BY id LIMIT 2")],
         "driver": [
             r[0] for r in conn.execute(
-                "SELECT id FROM vehicles WHERE use = 'food' ORDER BY id LIMIT 2"
+                "SELECT id FROM vehicles WHERE use = 'food'"
+                " ORDER BY receiver_id IS NULL, id LIMIT 2"  # NGOs' own drivers first
             )
         ],
         "coordinator": [None, None],

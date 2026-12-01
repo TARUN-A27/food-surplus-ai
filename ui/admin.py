@@ -123,11 +123,19 @@ def _overview(conn):
 # --- donors, receivers and vehicles ---
 
 
-def _words(field, value):
-    return field.choices[value] if field.kind == "choice" else value
+def _choices(conn, field):
+    """Stored value -> words, for a field the person picks from a list."""
+    if field.kind != "owner":
+        return field.choices
+    ngos = {r["id"]: r["name"] for r in queries.receivers(conn) if r["type"] == "ngo"}
+    return {None: "Shared", **ngos}
 
 
-def _input(field, start, key, disabled=False):
+def _words(field, value, choices):
+    return value if choices is None else choices[value]
+
+
+def _input(field, start, choices, key, disabled=False):
     """One input for a field, holding `start` (what the row has) or the field's own default."""
     default = field.default if start is None else start
     if field.kind == "text":
@@ -141,10 +149,10 @@ def _input(field, start, key, disabled=False):
             step=0.0001 if coordinate else 1.0, format="%.5f" if coordinate else "%.1f",
             key=key, disabled=disabled,
         )
-    if field.kind == "choice":
-        options = list(field.choices)
+    if choices is not None:
+        options = list(choices)
         return st.selectbox(
-            field.label, options, index=options.index(default), format_func=field.choices.get,
+            field.label, options, index=options.index(default), format_func=choices.get,
             key=key, disabled=disabled,
         )
     shown = st.time_input(
@@ -156,12 +164,19 @@ def _input(field, start, key, disabled=False):
 def _master(conn, table):
     st.title(table.plural.capitalize())
     rows = LISTS[table.name](conn)
+    choices = {f.column: _choices(conn, f) for f in table.fields}
     if rows:
         if len(rows) > SHOWN:
             st.caption(f"Showing {SHOWN} of {len(rows)}.")
         st.dataframe(
             [
-                {"ID": row["id"], **{f.label: _words(f, row[f.column]) for f in table.fields}}
+                {
+                    "ID": row["id"],
+                    **{
+                        f.label: _words(f, row[f.column], choices[f.column])
+                        for f in table.fields
+                    },
+                }
                 for row in rows[:SHOWN]
             ],
             hide_index=True, column_config=NAME_WIDTH,
@@ -169,22 +184,25 @@ def _master(conn, table):
     else:
         st.info(f"No {table.plural} yet.")
     with st.expander(f"Add a {table.noun}"):
-        _add(conn, table)
+        _add(conn, table, choices)
     if rows:
         with st.expander(f"Change or remove a {table.noun}"):
-            _change(conn, table, rows)
+            _change(conn, table, rows, choices)
 
 
-def _add(conn, table):
+def _add(conn, table, choices):
     key = f"add_{table.name}"
     with st.form(key):
-        values = {f.column: _input(f, None, f"{key}_{f.column}") for f in table.fields}
+        values = {
+            f.column: _input(f, None, choices[f.column], f"{key}_{f.column}")
+            for f in table.fields
+        }
         submitted = st.form_submit_button(f"Add {table.noun}", type="primary", key=f"{key}_submit")
     if submitted:
         _do(f"Added a {table.noun}.", manage.add_row, conn, table.name, values)
 
 
-def _change(conn, table, rows):
+def _change(conn, table, rows, choices):
     names = {row["id"]: row["name"] for row in rows}
     chosen = st.selectbox(
         f"Which {table.noun}", list(names), format_func=lambda i: f"{i} · {names[i]}",
@@ -195,7 +213,9 @@ def _change(conn, table, rows):
     key = f"change_{table.name}_{chosen}"
     with st.form(key):
         values = {
-            f.column: _input(f, current[f.column], f"{key}_{f.column}", f.column in locked)
+            f.column: _input(
+                f, current[f.column], choices[f.column], f"{key}_{f.column}", f.column in locked
+            )
             for f in table.fields
         }
         saved = st.form_submit_button("Save changes", type="primary", key=f"{key}_submit")

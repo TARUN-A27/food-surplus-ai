@@ -9,6 +9,8 @@ skill.
 uv sync                                  # install dependencies (Python 3.12)
 uv run python -m data.make_synthetic     # rewrite the sample CSVs
 uv run python -m store.db                # rebuild data/app.db from the CSVs (replaces it)
+uv run python -m store.db --upgrade      # bring data/app.db up to date, keeping its rows
+uv run python -m store.db --ngo-drivers  # a sample van for each NGO without its own
 uv run pytest                            # tests
 uv run streamlit run app.py              # app
 uv run python -m intake.score_messages   # score text intake on the sample messages
@@ -27,6 +29,11 @@ without internet.
 
 Voice intake keeps a text log of what was heard and posted in `voice_log.jsonl` beside the
 database (`data/`), ignored by git. Recordings are not saved.
+
+The Driver and Coordinator maps ask the public OSRM server for the road line (coordinates only,
+at most one request a second; its policy allows light non-commercial use) and draw straight
+lines when it does not answer. `FOOD_ROADS=off` keeps the app from asking; the map background
+still comes from the internet.
 
 Driver GPS on a phone: a browser gives a page its location only over HTTPS (or on this
 computer), and the app listens on this computer only. For a demo on a network you trust, make
@@ -47,13 +54,16 @@ Supabase (optional): keep the database in Supabase instead of on this computer. 
 `.env.example` to `.env` (git ignores it), fill in the password of the `sur_app` login, then:
 
 ```powershell
-uv sync --extra cloud
+uv sync --inexact --extra cloud                                  # --inexact keeps the photo and voice packages
+uv run --extra cloud --env-file .env python -m store.db --upgrade --ngo-drivers   # an older sur schema: keeps its rows, adds NGO drivers
 uv run --extra cloud --env-file .env python -m store.db          # load the sample data into the sur schema (replaces it)
 uv run --extra cloud --env-file .env streamlit run app.py
 uv run --extra cloud --env-file .env pytest tests/test_cloud.py   # live checks in the schema sur_test, about 3 minutes
 ```
 
 Run only `tests/test_cloud.py` with `--env-file`: it sets `FOOD_DB`, which the other tests must not see.
+Code older than the database calls it "an older version" and offers a rebuild, which replaces
+everything: everyone who shares the database pulls the latest code before running it.
 
 Logins and hosting: the hosted app signs people in (`FOOD_AUTH=on`; the local demo stays open).
 `python -m store.db` replaces the data and every account, so make the accounts after it:

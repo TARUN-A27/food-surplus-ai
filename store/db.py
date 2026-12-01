@@ -1,11 +1,14 @@
 """The SQLite store: the schema, and loading the sample CSV files.
 
 Build the demo database: uv run python -m store.db
+Upgrade an older one, keeping its rows: uv run python -m store.db --upgrade
+Add a sample driver to each NGO without one: uv run python -m store.db --ngo-drivers
 """
 
 import csv
 import os
 import sqlite3
+import sys
 from contextlib import closing
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -46,6 +49,12 @@ def _clock(column):
 NAME = "name TEXT NOT NULL CONSTRAINT named CHECK (name <> '')"
 
 LOGIN_ROLES = ("supplier", "receiver", "driver", "coordinator", "admin")
+# The NGO a driver belongs to, empty for a shared vehicle. Schema 7 added it, so `upgrade`
+# adds exactly this to an older table. No index: the table holds tens of rows.
+OWNER = (
+    "receiver_id INTEGER REFERENCES receivers (id)"
+    " CONSTRAINT only_food_vehicles_belong CHECK (receiver_id IS NULL OR use = 'food')"
+)
 
 # Dropped children first, because of the foreign keys.
 SCHEMA = (
@@ -76,7 +85,8 @@ SCHEMA = (
         {_number("capacity_kg", "capacity_kg > 0", "positive_capacity")},
         insulated INTEGER NOT NULL CONSTRAINT valid_insulated CHECK (insulated IN (0, 1)),
         use {_one_of("use", ("food", "waste"))},
-        {_place("start_")}
+        {_place("start_")},
+        {OWNER}
     ) STRICT""",
     # The latest GPS position a driver's phone sent: one row per vehicle, never a trail.
     f"""CREATE TABLE vehicle_positions (
@@ -130,7 +140,7 @@ SCHEMA = (
 )
 
 # Raise this when the tables change, so an older database is not used by mistake.
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
@@ -175,12 +185,67 @@ def open_database(target: str | Path, now: datetime):
         seed(conn, DATA_DIR, now)
     elif version != SCHEMA_VERSION:
         conn.close()
-        where = "The Supabase database" if online else Path(target).name
-        rebuild = "uv run --extra cloud --env-file .env python -m store.db" if online else (
-            "uv run python -m store.db"
-        )
-        raise ValueError(f"{where} is from an older version. Rebuild it: {rebuild}")
+        raise ValueError(_wrong_version(target, version))
     return conn
+
+
+def _wrong_version(target, version: int) -> str:
+    """What to do about a database made by another version of the app."""
+    online = cloud.is_url(target)
+    where = "The Supabase database" if online else Path(target).name
+    if version > SCHEMA_VERSION:
+        return f"{where} is from a newer version of the app. Pull the latest code."
+    run = "uv run --extra cloud --env-file .env python -m store.db" if online else (
+        "uv run python -m store.db"
+    )
+    if version == SCHEMA_VERSION - 1:
+        return (
+            f"{where} is from an older version. Upgrade it, which keeps your data:"
+            f" {run} --upgrade"
+        )
+    return f"{where} is from an older version. Rebuild it: {run}"
+
+
+def upgrade(conn) -> bool:
+    """Bring a database one version old up to date without touching its rows.
+
+    False when there was nothing to do.
+    """
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version == SCHEMA_VERSION:
+        return False
+    if version != SCHEMA_VERSION - 1:
+        raise ValueError(f"A version {version} database cannot be upgraded. Rebuild it instead.")
+    conn.execute("BEGIN")
+    try:
+        conn.execute(f"ALTER TABLE vehicles ADD COLUMN {OWNER}")
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    except BaseException:
+        conn.rollback()
+        raise
+    conn.commit()
+    return True
+
+
+def add_ngo_drivers(conn) -> int:
+    """Give every NGO with no vehicle of its own one synthetic van at its door, and return how
+    many were added."""
+    ngos = conn.execute(
+        "SELECT id, lat, lon FROM receivers r WHERE type = 'ngo' AND NOT EXISTS"
+        " (SELECT 1 FROM vehicles v WHERE v.receiver_id = r.id) ORDER BY id"
+    ).fetchall()
+    with conn:
+        for ngo in ngos:
+            [vehicle_id] = conn.execute(
+                "INSERT INTO vehicles (name, capacity_kg, insulated, use, start_lat, start_lon,"
+                " receiver_id) VALUES ('Sample Van', 120, 1, 'food', ?, ?, ?) RETURNING id",
+                (ngo["lat"], ngo["lon"], ngo["id"]),
+            ).fetchone()
+            conn.execute(
+                "UPDATE vehicles SET name = ? WHERE id = ?",
+                (f"Sample Van {vehicle_id}", vehicle_id),
+            )
+    return len(ngos)
 
 
 def _rows(path, columns):
@@ -216,6 +281,8 @@ def _insert(conn, table, row, now):
     if None in row:
         raise ValueError("too many values")
     values = {column: (value or "").strip() for column, value in row.items()}
+    if values.get("receiver_id") == "":
+        values["receiver_id"] = None  # a shared vehicle
     if table == "batches":
         values = _batch(values, now)
     columns = ", ".join(values)
@@ -252,8 +319,20 @@ def seed(conn, data_dir: Path, now: datetime) -> None:
 
 
 def main() -> None:
-    """Rebuild FOOD_DB (the Supabase database, when it is a URL) or data/app.db."""
+    """Rebuild FOOD_DB (the Supabase database, when it is a URL) or data/app.db.
+
+    With --upgrade (bring it up to date) or --ngo-drivers (a sample van for each NGO without
+    one), change only that and keep its rows.
+    """
     target = os.environ.get("FOOD_DB") or DATA_DIR / "app.db"
+    asked = set(sys.argv[1:])
+    if asked & {"--upgrade", "--ngo-drivers"}:
+        with closing(connect(target)) as conn:
+            if "--upgrade" in asked:
+                print("Upgraded." if upgrade(conn) else "Already up to date.")
+            if "--ngo-drivers" in asked:
+                print(f"Added {add_ngo_drivers(conn)} NGO drivers.")
+        return
     with closing(connect(target)) as conn:
         seed(conn, DATA_DIR, datetime.now(IST))
         for table in COLUMNS:

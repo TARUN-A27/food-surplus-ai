@@ -23,11 +23,14 @@ VOICE_LOG = (
 ROLES = ("Supplier", "Receiver", "Driver", "Coordinator", "Admin")
 
 
-def pick(label, rows, key):
+def pick(label, rows, key, busy=()):
+    """The top bar's picker. It opens on the first of `busy`: where there is something to do."""
     names = {row["id"]: row["name"] for row in rows}
     if not names:
         st.info(f"No {label.lower()}s yet. Load the sample data: uv run python -m store.db")
         st.stop()
+    if st.session_state.get(key) not in names:
+        st.session_state[key] = next((i for i in busy if i in names), next(iter(names)))
     return who.selectbox(
         label, list(names), format_func=names.get, key=key, width=260,
         label_visibility="collapsed",
@@ -68,11 +71,14 @@ refresh(conn, now)  # lapse unanswered offers and expire old batches before draw
 
 if not AUTH:  # with logins, who the account acts for is fixed
     if role == "Supplier":
-        chosen = pick("Supplier", queries.donors(conn), "donor")
+        busy = queries.busy(conn, "donor_id", ("accepted", "offered"))
+        chosen = pick("Supplier", queries.donors(conn), "donor", busy)
     elif role == "Receiver":
-        chosen = pick("Receiver", queries.receivers(conn), "receiver")
+        busy = queries.busy(conn, "receiver_id", ("offered", "accepted"))
+        chosen = pick("Receiver", queries.receivers(conn), "receiver", busy)
     elif role == "Driver":
-        chosen = pick("Vehicle", queries.vehicles(conn), "vehicle")
+        busy = queries.busy(conn, "vehicle_id", ("accepted",))
+        chosen = pick("Vehicle", queries.vehicles(conn), "vehicle", busy)
 who.caption("Sample data (synthetic)", width="content")
 
 if role == "Supplier":

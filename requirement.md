@@ -68,23 +68,23 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | FR-11 | A receiver sees each offer: donor, food, quantity, deadline and estimated travel time | Must |
 | FR-12 | A receiver accepts or rejects each offer. An unanswered offer lapses (time limit open) | Must |
 | FR-13 | A receiver confirms the quantity received, which may be less than offered. More than offered is refused, allowing half a meal of rounding *(proposed)* | Must |
-| FR-14 | The coordinator runs matching. Every match goes to a receiver for the batch's tier, fits its capacity and receiving hours (and an NGO's diet), uses a suitable vehicle (insulated for perishable food for people) and can arrive before the deadline | Must |
+| FR-14 | The coordinator runs matching. Every match goes to a receiver for the batch's tier, fits its capacity and receiving hours (and an NGO's diet), uses a suitable vehicle that may carry it (insulated for perishable food for people; whose vehicle, FR-38) and can arrive before the deadline | Must |
 | FR-15 | Matching may split a batch across receivers. No offer is smaller than half a meal, 0.2 kg *(proposed)* | Must |
 | FR-16 | Matching delivers as much food to people as it can, then as much food overall, then prefers shorter distances *(proposed)* | Must |
 | FR-17 | Food from rejected, lapsed and dropped matches returns to the batch for the next run, and is not offered to the same receiver again *(the second part is proposed)* | Must |
-| FR-18 | The coordinator plans pickup-and-delivery routes for accepted matches, within vehicle capacity and deadlines. Compost travels only in waste vehicles, which carry nothing else. A later run keeps the times already planned. Loading and unloading take 5 minutes each *(proposed)* | Must |
-| FR-19 | An accepted match that no route can serve in time is shown to the coordinator and marked `dropped` *(proposed)*. One whose receiver opens more than 3 hours from now, or that fits only a later opening, waits for a later run *(proposed)* | Should |
+| FR-18 | The coordinator gives accepted matches to drivers (FR-39), and the app orders each vehicle's pickups and drop-offs within its capacity, the receivers' hours and the deadlines. Compost travels only in waste vehicles, which carry nothing else. Later pickups keep the times already planned. Loading and unloading take 5 minutes each *(proposed)* | Must |
+| FR-19 | An accepted match that no vehicle can deliver in time is shown to the coordinator, who can drop it, so its food is matched again *(proposed)*. One that no driver can take yet, such as a receiver opening more than 3 hours from now, is listed as waiting *(proposed)* | Should |
 | FR-20 | A waste-avoided counter adds up received quantity for each tier (kg, plus meals for people), and CO2e only with a cited factor | Must |
 | FR-21 | The coordinator sees why an open batch has no match *(proposed)* | Could |
-| FR-22 | A map on the Routes screen *(proposed)* | Could |
-| FR-23 | The database is seeded from synthetic CSV files: about 30 donors, 20 NGOs and 8 vehicles, plus 5 animal shelters, 3 compost units, and 2 of the vehicles for waste *(those three counts are proposed)*, and 15 sample batches. Bad rows are rejected with a clear message | Must |
+| FR-22 | A map on the Routes screen *(proposed; built for the coordinator's selection, FR-39)* | Could |
+| FR-23 | The database is seeded from synthetic CSV files: about 30 donors, 20 NGOs and 28 vehicles (one insulated van for each NGO, 6 shared vans and 2 waste vehicles), plus 5 animal shelters, 3 compost units *(the counts of vehicles, shelters and compost units are proposed)*, and 15 sample batches. Bad rows are rejected with a clear message | Must |
 | FR-24 | Every batch has a tier chosen by the donor. No model chooses it | Must |
 | FR-25 | An `animals` batch needs a feed check ticked by the donor: no onion, garlic, chocolate or mould, and not heavily oiled or spiced. Food that fails it can only go to compost | Must |
 | FR-26 | A batch past its deadline can be moved down a tier (to `animals` or `compost`) when the donor *(who confirms is proposed)* confirms it. A move needs the new tier's ticks (FR-25, FR-27). The app never moves food by itself | Must |
 | FR-27 | `animals` and `compost` batches need a tick that packaging and cutlery are removed *(proposed)* | Should |
 | FR-28 | A photo also gives a rough size (small, medium or large, as a kg range). A typed quantity outside that range shows a warning that asks the supplier to check it. The supplier can still post, so a person decides *(proposed)* | Should |
 | FR-29 | A driver picks a vehicle and shares the phone's GPS position while on duty. Sharing starts and stops only when the driver says so; the app keeps the latest position only | Should |
-| FR-30 | A supplier sees where the vehicle for an accepted, planned match is, how far it is in minutes, and an estimated pickup time next to the planned one, until the food is picked up *(proposed)* | Should |
+| FR-30 | A supplier sees where the vehicle for an accepted, planned match is, how far it is in minutes, and an estimated pickup time next to the planned one, until the food is picked up. A position older than 5 minutes, or rougher than 500 m, is not used, and the screen says which *(proposed)* | Should |
 | FR-31 | A receiver sees the same for the drop-off. Before the pickup, the estimate counts the pickup stop first *(proposed)* | Should |
 | FR-32 | A driver marks a pickup done. The supplier then sees "Picked up" *(proposed)* | Should |
 | FR-33 | The hosted app (`FOOD_AUTH=on`) shows a sign-in page first. An account has one role and acts for one donor, receiver or vehicle, and sees nothing else. Five wrong passwords lock the account for 5 minutes. There are 2 demo accounts for each role, made by `python -m store.auth` *(proposed)* | Should |
@@ -92,6 +92,9 @@ their tier, bread and produce the longest, and chilled storage adds nothing.
 | FR-35 | An admin makes accounts, gives an account a new password (shown once), unlocks it and removes it, but never removes their own account or the last admin *(proposed)* | Should |
 | FR-36 | A change that would break a delivery is refused: a receiver's type and a vehicle's use are fixed once made, a vehicle's capacity and insulation are fixed while a delivery is planned for it, a row with history cannot be removed, and a batch with received food stays, because the waste-avoided total counts it *(proposed)* | Should |
 | FR-37 | A supplier can say several foods in one recording, in a chosen language: English, Tamil or Hindi. The recorder stops by itself after a pause. Any variety of a dish is filed under its common category. Veg or non-veg is read from the meal: veg is filled only when the supplier says it or the dish is never made with meat. A cooked time said fills the time. The supplier chooses the tier. The words are turned into text on this computer, each food becomes a line the supplier checks, and the checked lines are posted together or not at all. The text heard and what was posted are logged on this computer ([voice intake design](docs/superpowers/specs/2026-11-30-voice-intake-design.md)) | Must |
+| FR-38 | A vehicle belongs to one NGO (its own driver) or is shared. An NGO with vehicles of its own is served only by them; other receivers by shared ones. Only food vehicles can belong to an NGO, and an admin sets it *(proposed)* | Must |
+| FR-39 | The coordinator picks a driver and sees the accepted pickups that vehicle can take, with the best plan ticked and the 3 best marked (under 30 minutes to spare first, then the soonest reached). They tick any number, see the order, times and route, and accept them all or none. The Matches tab says how many accepted deliveries still need a driver. Nothing reaches a driver without Accept *(proposed)* | Must |
+| FR-40 | A driver sees the next stop on a map with the route, its distance and time, a button that opens Google Maps directions and **Picked up**, then the later stops in order. Without a good position the distance is from the last pickup, else from the vehicle's base *(proposed)* | Must |
 
 ## 5. Data
 
@@ -121,9 +124,10 @@ only to compost.
 | NFR-5 | Photos are of food only and stay on the local machine. Voice recordings are not saved and never leave it |
 | NFR-6 | API keys come from environment variables and are never committed |
 | NFR-7 | Synthetic data and AI suggestions are labelled as such on screen |
-| NFR-8 | A driver's position is stored only as the latest one, in the app's database (this computer, or Supabase when `FOOD_DB` names it), and is shown only through an accepted match; a position older than 5 minutes is not shown |
+| NFR-8 | A driver's position is stored only as the latest one, in the app's database (this computer, or Supabase when `FOOD_DB` names it), and is shown only through an accepted match; a position older than 5 minutes, or rougher than 500 m, is not shown. The Driver and Coordinator maps send the points of a route, which can include that position, to the road service (NFR-11) |
 | NFR-9 | The database is SQLite on this computer unless `FOOD_DB` is a `postgresql://` address; the Supabase address, with its password, lives only in `.env`, and the app's login has no rights on any other app's tables |
 | NFR-10 | Passwords are stored only as salted scrypt hashes. The demo passwords are saved in `demo-logins.txt`, which git and the Docker image leave out |
+| NFR-11 | The road line comes from the public OSRM demo server: coordinates only, never names, at most one request a second, a straight line when there is no answer, and off with `FOOD_ROADS=off`. Directions open in Google Maps only when someone taps the button |
 
 ## 7. Success criteria
 

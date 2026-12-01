@@ -11,6 +11,7 @@ from match.assignment import travel_minutes
 from route.routing import SERVICE_MINUTES
 
 STALE_MINUTES = 5  # an older position is not shown: the driver has stopped sharing
+ROUGH_METRES = 500  # a rougher one is a guess from the network, not where the vehicle is
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,11 @@ def fresh(position, now: datetime) -> bool:
     if position is None:
         return False
     return now - datetime.fromisoformat(position["seen_at"]) <= timedelta(minutes=STALE_MINUTES)
+
+
+def usable(position, now: datetime) -> bool:
+    """Is it where the vehicle is: recent, and accurate enough to show and to estimate from?"""
+    return fresh(position, now) and position["accuracy_m"] <= ROUGH_METRES
 
 
 def remaining_stops(matches) -> list[Stop]:

@@ -27,3 +27,9 @@ def test_an_empty_share_bar_has_no_segment():
     bar = style.share_bar([("People", 0), ("Animals", 0), ("Compost", 0)])
 
     assert "<span" not in bar
+
+
+def test_a_link_drawn_as_a_button_is_as_easy_to_tap_as_a_button():
+    [rule] = [r for r in style._CSS.split("}") if "min-height: 44px; }" in r + "}"
+              and "stBaseButton" in r]
+    assert 'a[data-testid^="stBaseLinkButton"]' in rule

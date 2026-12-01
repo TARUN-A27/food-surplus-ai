@@ -5,10 +5,9 @@ import streamlit as st
 
 from impact.counter import totals
 from match.assignment import MIN_OFFER_KG, travel_minutes
-from match.runs import open_batches, run_matching
-from route.runs import plan_pickups
+from match.runs import ANSWER_MINUTES, open_batches, run_matching
 from store import queries
-from ui import style
+from ui import dispatch, style
 from ui.common import (
     CATEGORY_LABELS,
     STATUSES,
@@ -18,15 +17,10 @@ from ui.common import (
     clock,
     kilograms,
     quantity,
+    table,
 )
 
 TABS = ["Matches", "Routes", "Impact"]
-# A long name stops at this width, so the amounts beside it stay in view. An opened cell
-# shows the whole name.
-NAME_WIDTHS = {
-    column: st.column_config.TextColumn(width="medium")
-    for column in ("Supplier", "From", "To", "Place")
-}
 
 
 def render(conn, now: datetime) -> None:
@@ -39,10 +33,6 @@ def render(conn, now: datetime) -> None:
         _impact(conn, now)
 
 
-def _table(rows):
-    st.dataframe(rows, hide_index=True, column_config=NAME_WIDTHS)
-
-
 def _deadline(value, now):
     return clock(datetime.fromisoformat(value), now)
 
@@ -52,6 +42,15 @@ def _headline(waiting):
     if not count:
         return "Matches"
     return f"{count} batch{'' if count == 1 else 'es'} need{'s' if count == 1 else ''} an offer"
+
+
+def _made(made, waiting):
+    """What a matching run did, in words that say why when it did nothing."""
+    if made:
+        return f"{made} new offer{'' if made == 1 else 's'}."
+    if waiting:
+        return "No new offers: no receiver can take what is left right now."
+    return "No new offers: everything open is already offered or taken."
 
 
 def _matches(conn, now):
@@ -74,28 +73,41 @@ def _matches(conn, now):
     ]
     head.title(_headline(waiting))
     if made is not None:
-        st.success(f"{made} new offer{'' if made == 1 else 's'}.")
+        st.success(_made(made, waiting))
     matches = queries.all_matches(conn)
+    offered = sum(match["status"] == "offered" for match in matches)
+    accepted = [match for match in matches if match["status"] == "accepted"]
+    on_the_way = sum(bool(match["vehicle_id"]) for match in accepted)
     expired = sum(row["status"] == "expired" for row in batches.values())
     with st.container(horizontal=True, key="counts"):
         for label, count in (
             ("Waiting", len(waiting)),
-            ("Offered", sum(match["status"] == "offered" for match in matches)),
-            ("On the way", sum(match["status"] == "accepted" for match in matches)),
+            ("Offered", offered),
+            ("On the way", on_the_way),
             ("Expired", expired),
         ):
             st.metric(label, f"{count:,}", border=True)
+    if driverless := len(accepted) - on_the_way:
+        one = driverless == 1
+        st.info(
+            f"{driverless} accepted deliver{'y needs' if one else 'ies need'} a driver. Send"
+            f" {'one' if one else 'them'} on the Routes tab."
+        )
 
     with card("waiting"):
         st.subheader("Food not offered yet")
         if waiting:
-            _table(waiting)
+            table(waiting)
         else:
             st.caption("Everything open has been offered.")
         if expired:
             st.caption(f"Expired batches: {expired}. Their suppliers can move them down.")
     with card("offers"):
         st.subheader("Offers and deliveries")
+        if offered:
+            st.caption(
+                f"Each receiver answers on the Receiver screen within {ANSWER_MINUTES} minutes."
+            )
         _offers(matches, now)
 
 
@@ -120,19 +132,9 @@ def _offers(matches, now):
             }
         )
     if rows:
-        _table(rows)
+        table(rows)
     else:
         st.caption("No offers yet. Run matching.")
-
-
-def _summary(plan):
-    planned = len(plan.trips)
-    words = f"{planned} deliver{'y' if planned == 1 else 'ies'} planned."
-    if plan.waiting:
-        words += f" {len(plan.waiting)} waiting."
-    if plan.impossible:
-        words += f" {len(plan.impossible)} dropped."
-    return words
 
 
 def _stops(matches, now):
@@ -172,18 +174,16 @@ def _deliveries(matches, now):
 
 def _routes(conn, now):
     st.title("Routes")
-    if st.button("Plan routes", type="primary", key="plan_routes"):
-        st.session_state["route_summary"] = _summary(plan_pickups(conn, now))
-        st.rerun()  # the Matches tab was drawn before the plan changed anything
-    if summary := st.session_state.pop("route_summary", None):
-        st.success(summary)
-
+    if sent := st.session_state.pop("dispatched", None):
+        st.success(sent)
     matches = queries.all_matches(conn)
     accepted = [match for match in matches if match["status"] == "accepted"]
     dropped = [match for match in matches if match["status"] == "dropped"]
     if not accepted and not dropped:
         st.info("Nothing accepted yet.")
         return
+    waiting = {match["id"]: match for match in accepted if not match["vehicle_id"]}
+    ranked = dispatch.choose(conn, now, waiting) if waiting else {}
     planned = sorted(
         (match for match in accepted if match["vehicle_id"]),
         key=lambda match: match["vehicle_id"],
@@ -192,16 +192,13 @@ def _routes(conn, now):
         group = list(group)
         with card(f"route_{vehicle_id}"):
             st.text(group[0]["vehicle_name"])
-            _table(_stops(group, now))
-    waiting = [match for match in accepted if not match["vehicle_id"]]
-    for key, title, some in (
-        ("unplanned", "Waiting for a route", waiting),
-        ("dropped", "Dropped", dropped),
-    ):
-        if some:
-            with card(key):
-                st.subheader(title)
-                _table(_deliveries(some, now))
+            table(_stops(group, now))
+    if waiting:
+        dispatch.leftovers(conn, now, waiting, ranked)
+    if dropped:
+        with card("dropped"):
+            st.subheader("Dropped")
+            table(_deliveries(dropped, now))
 
 
 def _impact(conn, now):
@@ -246,6 +243,6 @@ def _confirmed(conn, now):
             }
         )
     if rows:
-        _table(rows)
+        table(rows)
     else:
         st.caption("Nothing confirmed yet.")

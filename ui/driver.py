@@ -1,15 +1,19 @@
-"""The Driver screen: share this phone's GPS position and mark pickups done.
+"""The Driver screen: the next stop on a map with directions, then the later ones.
 
-Sharing starts and stops only when the driver taps the button, and the browser asks first.
+Sharing the phone's GPS position starts and stops only when the driver taps the button, and
+the browser asks first.
 """
 
 from datetime import datetime
+from math import ceil
 
 import streamlit as st
 
-from intake.units import IST
-from route.tracking import remaining_stops
+from match.assignment import SPEED_KMH, travel_minutes
+from route.roads import directions_url
+from route.tracking import fresh, remaining_stops, usable
 from store import actions, queries
+from ui import maps
 from ui.common import CATEGORY_LABELS, TIER_OF_RECEIVER, card, clock, quantity, sentence
 
 HTML = """
@@ -90,10 +94,17 @@ def render(conn, vehicle_id: int, now: datetime) -> None:
     matches = queries.matches_for_vehicle(conn, vehicle_id)
     stops = remaining_stops(matches)
     if not stops:
-        st.info("No stops planned for this vehicle. The coordinator plans routes.")
+        st.info("No stops yet. The coordinator sends pickups to this vehicle.")
+        return
     by_id = {match["id"]: match for match in matches}
-    for stop in stops:
-        _stop(conn, by_id[stop.match_id], stop, now)
+    _next(conn, vehicle_id, matches, stops, now)
+    if len(stops) > 1:
+        st.subheader("Then")
+    for stop in stops[1:]:
+        with card(f"stop_{stop.match_id}_{stop.kind}"):
+            st.markdown(f"**{_KINDS[stop.kind]} {clock(stop.planned_at, now)}**")
+            _describe(by_id[stop.match_id], stop)
+            _actions(conn, by_id[stop.match_id], stop, now)
 
 
 def _share(conn, vehicle_id, now):
@@ -122,26 +133,72 @@ def _share(conn, vehicle_id, now):
         saved = queries.position(conn, vehicle_id)
         if saved:
             seen = datetime.fromisoformat(saved["seen_at"])
-            st.caption(
-                f"Last position received {clock(seen, now)},"
-                f" accurate to about {saved['accuracy_m']:.0f} m."
-            )
+            metres = saved["accuracy_m"]
+            about = f"{metres / 1000:.0f} km" if metres >= 1000 else f"{metres:.0f} m"
+            st.caption(f"Last position received {clock(seen, now)}, accurate to about {about}.")
+            if fresh(saved, now) and not usable(saved, now):
+                st.warning(
+                    f"This position is too rough to use (about {about}), so nobody sees it."
+                    " A phone with GPS gives a better one."
+                )
 
 
-def _stop(conn, match, stop, now):
-    pickup = stop.kind == "pickup"
+_KINDS = {"pickup": "Pick up", "dropoff": "Drop off"}
+
+
+def _describe(match, stop):
+    # st.text: a stored name is never read as Markdown or turned into a link.
+    st.text(match["donor_name"] if stop.kind == "pickup" else match["receiver_name"])
     tier = TIER_OF_RECEIVER[match["receiver_type"]]
-    with card(f"stop_{match['id']}_{stop.kind}"):
-        st.markdown(f"**{'Pick up' if pickup else 'Drop off'} {clock(stop.planned_at, now)}**")
-        # st.text: a stored name is never read as Markdown or turned into a link.
-        st.text(match["donor_name"] if pickup else match["receiver_name"])
-        st.caption(f"{CATEGORY_LABELS[match['category']]}, {quantity(match['quantity_kg'], tier)}")
-        if not pickup:
-            st.caption("The receiver confirms the delivery on arrival.")
-        elif st.button("Picked up", key=f"picked_{match['id']}", type="primary"):
+    st.caption(f"{CATEGORY_LABELS[match['category']]}, {quantity(match['quantity_kg'], tier)}")
+
+
+def _from(conn, vehicle_id, matches, now):
+    """Where the driver is, as well as it is known: ((lat, lon), words for it)."""
+    position = queries.position(conn, vehicle_id)
+    if usable(position, now):
+        # Rounded to about 100 m, so a moving van does not ask for a new route every time.
+        return (round(position["lat"], 3), round(position["lon"], 3)), "you"
+    if collected := [match for match in matches if match["picked_up_at"]]:
+        last = max(collected, key=lambda match: match["picked_up_at"])
+        return (last["donor_lat"], last["donor_lon"]), "your last pickup"
+    vehicle = queries.vehicle(conn, vehicle_id)
+    return (vehicle["start_lat"], vehicle["start_lon"]), "your vehicle's start"
+
+
+def _next(conn, vehicle_id, matches, stops, now):
+    """The stop to drive to now: where it is, how far, and what to do there."""
+    stop = stops[0]
+    match = next(match for match in matches if match["id"] == stop.match_id)
+    start, source = _from(conn, vehicle_id, matches, now)
+    with card("next_stop"):
+        st.subheader(f"Next: {_KINDS[stop.kind].lower()}")
+        _describe(match, stop)
+        st.caption(f"Planned {clock(stop.planned_at, now)}.")
+        road = maps.route_map(start, [(s.lat, s.lon) for s in stops], key="driver")
+        if road:
+            (km, minutes), how = road.legs[0], "by road"
+        else:
+            straight = travel_minutes(*start, stop.lat, stop.lon)
+            km, minutes, how = straight * SPEED_KMH / 60, straight, "in a straight line"
+        st.markdown(f"**{km:.1f} km, about {ceil(minutes)} min** {how} from {source}")
+        _actions(conn, match, stop, now)
+
+
+def _actions(conn, match, stop, now):
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.link_button(
+            "Open in Google Maps", directions_url(stop.lat, stop.lon),
+            icon=":material/directions:", key=f"go_{stop.match_id}_{stop.kind}",
+        )
+        if stop.kind == "pickup" and st.button(
+            "Picked up", key=f"picked_{match['id']}", type="primary"
+        ):
             try:
                 actions.confirm_pickup(conn, match["id"], now)
             except ValueError as error:
                 st.error(sentence(str(error)))
             else:
                 st.rerun()
+    if stop.kind != "pickup":
+        st.caption("The receiver confirms the delivery on arrival.")
