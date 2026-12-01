@@ -77,9 +77,65 @@ docker build -t sur-plus .                                  # the image a host r
 docker run --rm -p 8501:8501 -e FOOD_DB="<the address from .env>" sur-plus
 ```
 
-Vercel cannot run Streamlit, so go live on a Docker host. Rotate the `sur_app` password first
-and give the host only the new address, as its `FOOD_DB` setting. Never put it in the repository.
+Go live on Vercel or on a Docker host. Either way, rotate the `sur_app` password first and give
+the host only the new address, as its `FOOD_DB` setting. Never put it in the repository.
 
+- Vercel (it runs Streamlit as a Python function now: `serve.py`, `vercel.json`, and
+  `[tool.vercel]` in `pyproject.toml`; it ran in the `bom1` region, beside Supabase):
+  `npx vercel login` (approve the link it prints), `npx vercel link --yes --project sur-plus`,
+  then each setting once with `npx vercel env add NAME production` (the value on stdin):
+  `FOOD_DB` and `STREAMLIT_SERVER_COOKIE_SECRET` with `--sensitive`, and plain
+  `FOOD_AUTH=on`, `FOOD_TEXT_MODEL=off`, `STREAMLIT_BROWSER_GATHER_USAGE_STATS=false`,
+  `STREAMLIT_SERVER_FILE_WATCHER_TYPE=none`. Make the secret with
+  `python -c "import secrets; print(secrets.token_urlsafe(32))"`; every copy of the app must
+  share it, and it signs the stay-signed-in cookie. Then `npx vercel deploy --prod --yes`
+  uploads this folder (`.vercelignore` keeps `.env`, `demo-logins.txt` and the databases out).
+  Read what it logged with `npx vercel logs --since 20m` (`logs function-invocations` for
+  starts and durations; older than 30 minutes needs a paid add-on).
+- What Vercel changes: it cuts every connection after 5 minutes on the free plan, and the
+  browser's next connection may reach another copy of the app, so a cookie (12 hours, signed,
+  `store/auth.py`) keeps the person signed in; without the secret they sign in again. Anything
+  held in one copy's memory is lost between copies, which is why the Admin CSV is built in the
+  browser. Photo suggestions and voice need PyTorch, which does not fit the 500 MB function
+  limit: they say so. WebSockets for Python functions were a public beta in 2026.
+- Photo and voice on Vercel need the model server (`modelserver/`): Vercel cannot hold PyTorch
+  or the two models (CLIP about 0.6 GB, Whisper about 1.6 GB). It runs the same code as the
+  app, behind `Authorization: Bearer <secret>`, and saves nothing. Steps:
+  1. `python -m modelserver.build_space ../sur-model-space` makes the folder to host.
+  2. On https://huggingface.co make a Space (SDK: Docker, free CPU, 16 GB), then in its
+     Settings, Secrets, add `MODEL_SERVER_TOKEN` (a long secret:
+     `python -c "import secrets; print(secrets.token_urlsafe(32))"`). Push the folder to the
+     Space's git address (`git init`, `git add .`, `git commit`, `git remote add space <address>`,
+     `git push space HEAD:main`); it builds the image and fetches both models, which takes
+     several minutes. `<address>/health` shows `{"photo":"ready","voice":"ready"}` when done.
+  3. On Vercel add `FOOD_MODEL_URL` (the Space's `https://<owner>-<space>.hf.space`) and
+     `FOOD_MODEL_TOKEN` (the same secret, `--sensitive`), then `npx vercel deploy --prod --yes`.
+  The app then picks photos in the page (a file uploader loses its file between Vercel's copies
+  of the app) and shrinks them first, so Vercel's 4.5 MB request limit does not matter.
+  Limits: on the free CPU a recording takes about 20 to 60 seconds, a free Space sleeps when
+  idle (the first request after waking fails with "could not load"; try again in a minute), and
+  typed messages are still read by the word rules (no Ollama there). Any Docker host with about
+  6 GB of memory can run the same folder. Try the server on this computer first:
+  `MODEL_SERVER_TOKEN=abc uvicorn modelserver.server:app --port 8701`, then run the app with
+  `FOOD_MODEL_URL=http://127.0.0.1:8701 FOOD_MODEL_TOKEN=abc` (plain http is allowed only here).
+- The model server on your own PC instead (no hosting account; for a demo): `modelserver/.env`
+  holds its secret (git ignores it; `MODEL_SERVER_TOKEN`). In one window, from the project
+  folder, start it on this computer only:
+  `uv run --frozen --extra photo --extra voice --env-file modelserver/.env python -m uvicorn modelserver.server:app --host 127.0.0.1 --port 8701`
+  (the first start fetches the voice model, 1.6 GB; `http://127.0.0.1:8701/health` says when
+  both are `ready`). In a second window open a tunnel so Vercel can reach it:
+  `ssh -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -R 80:127.0.0.1:8701 nokey@localhost.run`
+  (Windows has `ssh`; it prints an `https://...` address). Set that address as `FOOD_MODEL_URL`
+  and the value of `MODEL_SERVER_TOKEN` as `FOOD_MODEL_TOKEN` (`--sensitive`) on Vercel with
+  `npx vercel env add ... production` (paste when asked), then `npx vercel deploy --prod --yes`.
+  Limits: the PC must stay on, awake and online; a free tunnel gets a new address each time it
+  starts, so every restart means setting `FOOD_MODEL_URL` again and redeploying; the tunnel
+  company relays the traffic (the https ends at its servers), so use it for a demo. For one
+  address that never changes, use a free ngrok account's static domain, or a Space above.
+  Seen on 2026-12-01: the first free address dropped after about 25 minutes (it then answers
+  "no tunnel" with a 502) and localhost.run slowed requests ("the free tier is busy"); the
+  PC's own connection gave 60 to 170 KB/s from Hugging Face, so the 1.6 GB voice model would
+  take hours. A host in a data centre (a Space) does not have either problem.
 - Render: New, Blueprint, pick the repository (the GitHub owner must allow Render to see it).
   Render reads `render.yaml` and asks for `FOOD_DB`. The free plan sleeps when idle.
 - Railway: `railway login`, `railway init`, `railway variables set FOOD_DB=<address>`,

@@ -503,6 +503,37 @@ def test_an_empty_database_says_how_to_load_data(role, tmp_path, monkeypatch):
     assert any("python -m store.db" in info.value for info in app.info)
 
 
+def test_a_posted_batch_says_so_and_returns_to_an_empty_first_step(database):
+    # The message used to sit under the Confirm button for one run and the filled form stayed:
+    # it looked as if nothing had happened, and another tap posted the same food again.
+    app = start("Supplier")
+    app.button(key="to_food").click().run()  # step 2
+    choose(app)
+    app.number_input(key="quantity_people_meals").set_value(20)
+    app.button(key="to_confirm").click().run()  # step 3
+    assert app.session_state["step"] == 3
+    app.checkbox(key="tick_people_0").check()
+    app.button(key="confirm_batch").click().run()
+
+    assert not app.exception and not app.error
+    assert [s.value for s in app.success][0].startswith("Batch 1 posted. Deliver by ")
+    # ... and a pop-up says it too, with an OK that closes it.
+    assert len(app.get("dialog")) == 1
+    assert any(m.value.startswith("Batch 1 posted. Deliver by ") for m in app.markdown)
+    assert "posted_ok" in {b.key for b in app.button}
+    assert [t.value for t in app.title][0] == "Who is it for?"  # step 1, as on a first visit
+    assert app.session_state["step"] == 1
+    assert app.radio(key="diet").value is None
+    assert app.selectbox(key="category_people").value is None
+    assert app.number_input(key="quantity_people_meals").value is None
+
+    app.button(key="posted_ok").click().run()  # OK closes the pop-up
+    assert not app.get("dialog") and not app.exception
+
+    app.button(key="confirm_batch").click().run()  # nothing is left to post
+    assert saved(database, "SELECT COUNT(*) FROM batches")[0] == 1
+
+
 def test_one_batch_goes_from_post_to_receipt_and_the_counter_moves(database):
     app = start("Supplier")
     choose(app)
@@ -641,6 +672,72 @@ def test_without_the_photo_extra_the_screen_says_how_to_turn_it_on(database, mon
     app = start("Supplier")
 
     assert any("uv sync --extra photo" in c.value for c in app.caption)
+
+
+# With a model server (FOOD_MODEL_URL) the photo and the voice are read there, so a host too small
+# for PyTorch can offer both.
+
+
+@pytest.fixture
+def model_server(monkeypatch):
+    monkeypatch.setenv("FOOD_MODEL_URL", "https://models.example.com")
+
+
+def sent_photo(monkeypatch, data=b"photo"):
+    """The picker as a browser fills it: the shrunk photo as base64, once. AppTest runs no JavaScript."""
+    import base64
+
+    waiting = {"photo": {"name": "a.jpg", "data": base64.b64encode(data).decode()}}
+    monkeypatch.setattr(
+        supplier, "_PICKER", lambda **kwargs: SimpleNamespace(photo=waiting.pop("photo", None))
+    )
+
+
+def test_with_a_model_server_the_photo_is_picked_in_the_page_not_uploaded(database, model_server):
+    app = start("Supplier")
+
+    assert not app.get("file_uploader")  # an uploader loses its file between copies of the app
+    assert "sur_photo_picker" in [e.proto.component_name for e in app.get("bidi_component")]
+    assert any("sent to the model server" in c.value for c in app.caption)
+    assert not any("Photo suggestions are off" in c.value for c in app.caption)
+
+
+def test_a_picked_photo_is_read_like_an_uploaded_one_and_can_be_removed(
+    database, model_server, monkeypatch
+):
+    monkeypatch.setattr(supplier, "score_photo", favouring("gravy_dairy", "non_veg"))
+    sent_photo(monkeypatch)
+    app = start("Supplier")
+
+    assert app.selectbox(key="category_people").value == "gravy_dairy"
+    assert any("Confidence: category 100%, diet 100%" in c.value for c in app.caption)
+    app.run()  # the component sends a photo once; the page keeps it
+    assert any("Photo guess" in m.value for m in app.markdown)
+
+    app.button(key="photo_remove").click().run()
+    assert not any("Photo guess" in m.value for m in app.markdown)
+    assert "photo_remove" not in {b.key for b in app.button}
+
+
+@pytest.mark.parametrize("sent", [None, "not base64!", "", 5, {"data": 5}])
+def test_a_picker_that_sends_nothing_usable_changes_nothing(database, model_server, monkeypatch, sent):
+    monkeypatch.setattr(
+        supplier, "_PICKER",
+        lambda **kwargs: SimpleNamespace(photo=sent if not isinstance(sent, dict) else sent),
+    )
+    app = start("Supplier")
+
+    assert not app.exception and not app.error
+    assert "photo_remove" not in {b.key for b in app.button}
+
+
+def test_with_a_model_server_the_microphone_is_offered_and_says_where_the_words_go(
+    database, model_server
+):
+    app = start("Supplier")
+
+    assert any("turned into text on the model server" in c.value for c in app.caption)
+    assert not any("Voice is off" in c.value for c in app.caption)
 
 
 def test_a_quantity_far_from_the_photos_size_warns_with_a_range_but_can_still_be_posted(
@@ -1291,6 +1388,98 @@ def test_an_account_removed_while_signed_in_is_signed_out_on_the_next_run(databa
     assert not app.tabs
 
 
+# A browser that is cut off and reconnects to another server brings a cookie, not a session.
+
+
+@pytest.fixture
+def session_secret(monkeypatch):
+    monkeypatch.delenv("STREAMLIT_SERVER_COOKIE_SECRET", raising=False)
+    monkeypatch.setenv("FOOD_SESSION_SECRET", "a-test-secret")
+
+
+def browser_sends(monkeypatch, cookies):
+    """AppTest has no browser: say what one would send as its session starts."""
+    from streamlit.runtime.context import ContextProxy
+
+    monkeypatch.setattr(ContextProxy, "cookies", property(lambda self: dict(cookies)))
+
+
+def cookie_drawn(app):
+    """The cookie the page tells the browser to keep: (value, seconds), or None."""
+    found = [e.proto for e in app.get("bidi_component") if e.proto.component_name == "sur_session_cookie"]
+    return (json.loads(found[0].json)["token"], json.loads(found[0].json)["seconds"]) if found else None
+
+
+def test_signing_in_hands_the_browser_a_cookie_only_for_that_run(database, logins, session_secret):
+    app = sign_in(launch(), "coordinator1")
+    token, seconds = cookie_drawn(app)
+
+    conn = connect(database)
+    assert auth.recall(conn, token, datetime.now(IST))["username"] == "coordinator1"
+    conn.close()
+    assert seconds == auth.SESSION_HOURS * 3600
+    app.run()  # the next run: it was handed over once
+    assert cookie_drawn(app) is None and app.tabs
+
+
+def test_without_a_secret_no_cookie_is_handed_out(logins, monkeypatch):
+    monkeypatch.delenv("FOOD_SESSION_SECRET", raising=False)
+    monkeypatch.delenv("STREAMLIT_SERVER_COOKIE_SECRET", raising=False)
+    app = sign_in(launch(), "coordinator1")
+    assert cookie_drawn(app) is None and app.tabs
+
+
+def test_a_browser_that_arrives_with_its_cookie_is_signed_in_without_the_password(
+    database, logins, session_secret, monkeypatch
+):
+    conn = connect(database)
+    token = auth.remember(conn, "coordinator1", datetime.now(IST))
+    conn.close()
+    browser_sends(monkeypatch, {"sur_session": token})
+    app = launch()
+
+    assert not app.exception
+    assert "coordinator1 · Coordinator" in [t.value for t in app.text]
+    assert [tab.label for tab in app.tabs] == TABS["Coordinator"]
+    assert not app.text_input  # no sign-in form was drawn
+
+
+@pytest.mark.parametrize("cookie", ["", "garbage", "MXx8"])
+def test_a_browser_with_a_bad_cookie_gets_the_sign_in_page(cookie, logins, session_secret, monkeypatch):
+    browser_sends(monkeypatch, {"sur_session": cookie})
+    app = launch()
+    assert [t.value for t in app.title] == ["Sign in"] and not app.tabs
+
+
+def test_a_cookie_for_an_account_since_removed_gets_the_sign_in_page(
+    database, logins, session_secret, monkeypatch
+):
+    conn = connect(database)
+    token = auth.remember(conn, "supplier1", datetime.now(IST))
+    with conn:
+        conn.execute("DELETE FROM users WHERE username = 'supplier1'")
+    conn.close()
+    browser_sends(monkeypatch, {"sur_session": token})
+    assert [t.value for t in launch().title] == ["Sign in"]
+
+
+def test_signing_out_is_not_undone_by_the_cookie_the_session_started_with(
+    database, logins, session_secret, monkeypatch
+):
+    conn = connect(database)
+    token = auth.remember(conn, "coordinator1", datetime.now(IST))
+    conn.close()
+    browser_sends(monkeypatch, {"sur_session": token})
+    app = launch()
+    assert app.tabs
+    app.button(key="sign_out").click().run()
+
+    assert [t.value for t in app.title] == ["Sign in"] and not app.tabs
+    assert cookie_drawn(app) == ("", 0)  # the browser is told to forget it
+    app.run()  # another run on the same session: still signed out
+    assert [t.value for t in app.title] == ["Sign in"]
+
+
 def test_with_no_accounts_the_page_says_how_to_make_them(database, monkeypatch, phone):
     monkeypatch.setenv("FOOD_AUTH", "on")
     app = launch()
@@ -1364,10 +1553,20 @@ def test_the_overview_counts_what_is_in_the_database_and_says_which_one(database
 
 
 def test_the_overview_offers_a_csv_for_each_data_table_and_none_for_accounts(database):
-    labels = [button.proto.label for button in admin_app().get("download_button")]
-    assert labels == [
+    # The file is built in the browser from what the page sends: no server memory to lose.
+    found = [
+        json.loads(e.proto.json)
+        for e in admin_app().get("bidi_component")
+        if e.proto.component_name == "sur_csv_download"
+    ]
+    assert [f["label"] for f in found] == [
         "Donors (CSV)", "Receivers (CSV)", "Vehicles (CSV)", "Batches (CSV)", "Matches (CSV)",
     ]
+    assert [f["name"] for f in found] == [
+        "sur-donors.csv", "sur-receivers.csv", "sur-vehicles.csv", "sur-batches.csv",
+        "sur-matches.csv",
+    ]
+    assert found[0]["text"].splitlines()[0].startswith("id,name,")
 
 
 def test_a_donor_is_added_from_the_form(database):

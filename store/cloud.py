@@ -173,13 +173,16 @@ def connect(url: str) -> Connection:
         # The message names the host and the reason, never the password.
         raise ValueError(f"Cannot open the Supabase database: {str(error).strip()}") from None
     conn = Connection(pg, psycopg.errors, url)
-    # One round trip: the search path, and the table that holds the schema version.
+    # One round trip: the search path, and the table that holds the schema version. Only a missing
+    # table is made: ALTER TABLE locks it against every reader, and every page run connects.
     conn._run(
         f'SET search_path TO "{schema}";'
         " DO $$ BEGIN"
-        "  CREATE TABLE IF NOT EXISTS meta"
-        "   (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL);"
-        "  ALTER TABLE meta ENABLE ROW LEVEL SECURITY;"
+        "  IF to_regclass('meta') IS NULL THEN"
+        "   CREATE TABLE meta"
+        "    (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL);"
+        "   ALTER TABLE meta ENABLE ROW LEVEL SECURITY;"
+        "  END IF;"
         " END $$"
     )
     pg.commit()

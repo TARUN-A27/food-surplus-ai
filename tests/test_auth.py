@@ -1,3 +1,4 @@
+import base64
 import re
 import sqlite3
 from datetime import datetime, timedelta
@@ -154,6 +155,95 @@ def test_a_wrong_name_locks_nothing(conn, accounts):
 
 def test_find_gives_nothing_for_an_unknown_name(conn, accounts):
     assert auth.find(conn, "nobody") is None
+
+
+# --- the cookie that keeps a browser signed in across dropped connections ---
+
+
+@pytest.fixture
+def secret(monkeypatch):
+    monkeypatch.delenv("STREAMLIT_SERVER_COOKIE_SECRET", raising=False)
+    monkeypatch.setenv("FOOD_SESSION_SECRET", "a-test-secret")
+
+
+def test_a_cookie_brings_its_own_account_back_without_the_password(conn, accounts, secret):
+    token = auth.remember(conn, "driver1", NOW)
+    account = auth.recall(conn, token, NOW + timedelta(hours=1))
+    assert (account["username"], account["role"]) == ("driver1", "driver")
+    assert account == auth.find(conn, "driver1")
+
+
+def test_the_cookie_holds_no_password_and_nothing_a_browser_cannot_store(conn, accounts, secret):
+    token = auth.remember(conn, "admin1", NOW)
+    assert re.fullmatch(r"[A-Za-z0-9_-]+", token)  # safe as a cookie value
+    for text in (accounts["admin1"]["password"], conn.execute(
+        "SELECT password_hash FROM users WHERE username = 'admin1'"
+    ).fetchone()[0]):
+        assert text not in token
+
+
+def test_a_cookie_runs_out(conn, accounts, secret):
+    token = auth.remember(conn, "admin1", NOW)
+    last = NOW + timedelta(hours=auth.SESSION_HOURS) - timedelta(seconds=1)
+    assert auth.recall(conn, token, last)
+    assert auth.recall(conn, token, last + timedelta(seconds=2)) is None
+
+
+def test_a_cookie_does_not_work_after_the_password_changed(conn, accounts, secret):
+    token = auth.remember(conn, "admin1", NOW)
+    conn.execute(
+        "UPDATE users SET password_hash = ? WHERE username = 'admin1'",
+        (auth.hash_password("another-pass-word"),),
+    )
+    assert auth.recall(conn, token, NOW) is None
+
+
+def test_a_cookie_does_not_work_once_its_account_is_gone(conn, accounts, secret):
+    token = auth.remember(conn, "supplier1", NOW)
+    conn.execute("DELETE FROM users WHERE username = 'supplier1'")
+    assert auth.recall(conn, token, NOW) is None
+
+
+def test_a_cookie_made_with_another_secret_is_refused(conn, accounts, secret, monkeypatch):
+    token = auth.remember(conn, "admin1", NOW)
+    monkeypatch.setenv("FOOD_SESSION_SECRET", "someone-elses-secret")
+    assert auth.recall(conn, token, NOW) is None
+
+
+def _forge(name, expires, signature):
+    return base64.urlsafe_b64encode(f"{expires}|{name}|{signature}".encode()).decode().rstrip("=")
+
+
+def test_a_cookie_cannot_be_forged_or_turned_into_another_account(conn, accounts, secret):
+    good = base64.urlsafe_b64decode(auth.remember(conn, "supplier1", NOW) + "==").decode()
+    expires, _, signature = good.split("|")
+    # the same signature under another name, a later expiry, or no signature at all
+    assert auth.recall(conn, _forge("admin1", expires, signature), NOW) is None
+    assert auth.recall(conn, _forge("supplier1", int(expires) + 99999, signature), NOW) is None
+    assert auth.recall(conn, _forge("admin1", expires, ""), NOW) is None
+    assert auth.recall(conn, _forge("admin1", expires, "é" * 64), NOW) is None
+
+
+@pytest.mark.parametrize("token", ["", "x", "not base64 !!", "////", "a" * 600, "YXx8", None, 7, b"abc"])
+def test_anything_that_is_not_a_cookie_gives_nobody(conn, accounts, secret, token):
+    assert auth.recall(conn, token, NOW) is None
+
+
+def test_without_a_secret_there_is_no_cookie_and_none_is_accepted(conn, accounts, secret, monkeypatch):
+    token = auth.remember(conn, "admin1", NOW)
+    monkeypatch.delenv("FOOD_SESSION_SECRET")
+    assert auth.remember(conn, "admin1", NOW) is None
+    assert auth.recall(conn, token, NOW) is None
+
+
+def test_the_hosts_own_cookie_secret_is_used_when_there_is_no_session_secret(conn, accounts, monkeypatch):
+    monkeypatch.delenv("FOOD_SESSION_SECRET", raising=False)
+    monkeypatch.setenv("STREAMLIT_SERVER_COOKIE_SECRET", "the-hosts-secret")
+    assert auth.recall(conn, auth.remember(conn, "admin1", NOW), NOW)["username"] == "admin1"
+
+
+def test_a_name_with_no_account_gets_no_cookie(conn, accounts, secret):
+    assert auth.remember(conn, "nobody", NOW) is None
 
 
 def test_the_table_refuses_a_coordinator_with_a_party_and_others_without(conn):

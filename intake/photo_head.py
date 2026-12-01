@@ -10,6 +10,7 @@ import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
+from intake import model_client
 from intake.clip_scorer import MODEL, clip_scores, image_features
 from intake.photo_classifier import CATEGORY_PHRASES, DIET_PHRASES, FOOD_PHRASES, Scorer
 
@@ -48,7 +49,12 @@ def load(path: Path | str = DEFAULT_PATH) -> dict[str, Head]:
 
 
 def photo_scorer(path: Path | str = DEFAULT_PATH) -> Scorer:
-    """What the app scores photos with: the trained head if there is one, else the zero-shot model."""
+    """What the app scores photos with: the trained head if there is one, else the zero-shot model.
+
+    With a model server configured, the server scores them, with its own copy of the same choice.
+    """
+    if model_client.configured():
+        return model_client.photo_scores
     path = Path(path)
     if not path.exists():
         return clip_scores

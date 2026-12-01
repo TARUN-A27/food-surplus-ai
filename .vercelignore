@@ -1,0 +1,19 @@
+# Nothing secret, local or large is uploaded to Vercel.
+.git
+.venv
+.env
+.env.*
+.claude
+demo-logins.txt
+data/*.db
+data/photos*/
+**/voice_log.jsonl
+__pycache__
+*.pyc
+.pytest_cache
+tests
+docs
+modelserver
+Dockerfile
+.dockerignore
+render.yaml

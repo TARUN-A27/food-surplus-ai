@@ -37,5 +37,6 @@ person.
 - Compost travels only in waste vehicles, which carry nothing else.
 - The app runs end to end with no API key.
 - Keys live in `.env`, which git ignores.
-- Photos are of food only and stay on the local machine.
+- Photos are of food only. They stay on machines we run (this computer, or our own model
+  server) and go to no third party.
 - Synthetic data is labelled synthetic, in files and on screen.

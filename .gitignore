@@ -9,3 +9,5 @@ data/photos*/
 .DS_Store
 voice_log.jsonl
 demo-logins.txt
+.vercel
+.env.local

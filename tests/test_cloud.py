@@ -7,6 +7,7 @@ never the app's own sur.
 
 import os
 import sqlite3
+import time
 from datetime import datetime, timedelta
 
 import pytest
@@ -180,6 +181,19 @@ def test_opening_a_loaded_database_does_not_load_it_again(pg):
     other = open_database(URL, NOW)
     try:
         assert other.execute("SELECT name FROM donors WHERE id = 1").fetchone()[0] == "Changed"
+    finally:
+        other.close()
+
+
+def test_a_new_connection_is_not_held_up_by_one_that_is_still_open(pg):
+    # Every page run opens a connection. Setting up the version table on each one took a lock
+    # that every other run queued behind: one slow run froze the rest until the 15 s timeout.
+    seed(pg, DATA_DIR, NOW)
+    pg.execute("PRAGMA user_version").fetchone()  # reads meta; its transaction stays open
+    started = time.monotonic()
+    other = connect(URL)
+    try:
+        assert time.monotonic() - started < 8
     finally:
         other.close()
 

@@ -36,6 +36,39 @@ GROUPS = (  # what the overview counts: label, kind prefix, words for each kind 
 )
 
 
+# The file is built in the browser. st.download_button keeps it in the memory of one server, and a
+# host that runs several copies of the app (Vercel) answers the browser's request from another one:
+# a 404.
+_DOWNLOAD = st.components.v2.component(
+    "sur_csv_download",
+    html='<button type="button"></button>',
+    css="""
+button { min-height: 44px; padding: 0 1rem; border-radius: 10px; border: 1px solid #111111;
+  background: #FFFFFF; color: #111111; font: inherit; font-weight: 500; cursor: pointer;
+  touch-action: manipulation; }
+button:active { transform: scale(0.98); }
+button:focus-visible { outline: 3px solid rgba(17, 17, 17, 0.5); outline-offset: 2px; }
+""",
+    js="""
+export default function (component) {
+  const { data, parentElement } = component;
+  const button = parentElement.querySelector('button');
+  button.textContent = data.label;
+  button.onclick = () => {
+    const url = URL.createObjectURL(new Blob([data.text], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = data.name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+}
+""",
+)
+
+
 def render(conn, now: datetime, me: str | None) -> None:
     """`me` is the signed-in username, or None where the app has no logins."""
     # The note goes inside the open tab, not above the tabs: an element that appears before
@@ -114,9 +147,13 @@ def _overview(conn):
         st.caption("A CSV file for a spreadsheet. Accounts are never exported.")
         with st.container(horizontal=True):
             for table in manage.EXPORTS:
-                st.download_button(
-                    f"{table.capitalize()} (CSV)", data=manage.export_csv(conn, table),
-                    file_name=f"sur-{table}.csv", mime="text/csv", key=f"export_{table}",
+                _DOWNLOAD(
+                    key=f"export_{table}",
+                    data={
+                        "label": f"{table.capitalize()} (CSV)",
+                        "text": manage.export_csv(conn, table),
+                        "name": f"sur-{table}.csv",
+                    },
                 )
 
 

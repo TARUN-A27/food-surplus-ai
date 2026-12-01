@@ -422,10 +422,11 @@ Known gaps, none of which breaks a rule:
 
 ## Phase 9: hosting and logins
 
-Asked for on 2026-12-01: run sur⁺ in Vercel and make it live. Vercel cannot run a Streamlit
-server, so a Docker host (Render or Railway) was chosen, behind a sign-in page with 2 demo
-logins for each role. [Design](docs/superpowers/specs/2026-12-01-hosting-and-login-design.md).
-FR-33, NFR-10.
+Asked for on 2026-12-01: run sur⁺ in Vercel and make it live. A Docker host (Render or Railway)
+was built first, on the belief that Vercel cannot run a Streamlit server; that was out of date
+(Vercel now runs Python WebSockets, in beta), so it was deployed on Vercel too. Both sit behind a
+sign-in page with 2 demo logins for each role.
+[Design](docs/superpowers/specs/2026-12-01-hosting-and-login-design.md). FR-33, NFR-10.
 
 - [x] `users` table (schema 5), salted scrypt hashes, a lockout, 8 demo accounts
   (`python -m store.auth`, saved to `demo-logins.txt`, which git ignores)
@@ -434,9 +435,21 @@ FR-33, NFR-10.
 - [x] `Dockerfile`, `.dockerignore`, `render.yaml`. The image ran here against Supabase, as a
   normal user, with no `.env` or logins file inside, and a login worked in a browser
 - [x] The 8 demo accounts exist in the Supabase `sur` schema (the sample data was rebuilt)
-- [ ] Rotate the `sur_app` password, then give the host the new address as `FOOD_DB`
-- [ ] Make the host account and deploy (steps in `skill.md`), then open the live address
-- [ ] Try the live site on a phone, including the driver's GPS over https
+- [x] The `sur_app` password was rotated and the new address is the `FOOD_DB` setting on Vercel
+- [x] Deployed on Vercel (`serve.py`, `vercel.json`; steps in `skill.md`):
+  https://sur-plus-three.vercel.app, region `bom1`. Its logs showed an unwritable home folder, a
+  table lock, 404 downloads and a sign-in lost at the 5-minute cut; all four were fixed and
+  redeployed (`fixlog.md`). The redeployed logs hold no errors for the sign-in page. Not yet
+  checked live while signed in
+- [ ] Check the live site signed in: stay signed in past 6 minutes, each role's screen, the Admin
+  CSV buttons, the driver's GPS over https on a phone
+- [x] Photo and voice on Vercel: a model server (`modelserver/`, `intake/model_client.py`), and a
+  photo picked in the page instead of uploaded when `FOOD_MODEL_URL` is set. Built and tested
+  here, including the real server with the real models on this computer
+- [ ] Host the model server (a Hugging Face Space, steps in `skill.md`), set `FOOD_MODEL_URL` and
+  `FOOD_MODEL_TOKEN` on Vercel, redeploy, then try a photo and a recording on the live site
+- [ ] The team agrees the wording of NFR-5 (photos and recordings go to our own machines only)
+- [ ] A Docker host (Render or Railway) was not set up
 
 Known gaps, none of which breaks a rule:
 
@@ -445,6 +458,9 @@ Known gaps, none of which breaks a rule:
   does not check it.
 - Render's free plan sleeps when idle and has 512 MB of memory; it was not run there.
 - The app and its data share the Lore MVP's Supabase project.
+- Vercel's free plan cuts every connection after 5 minutes; a signed 12-hour cookie brings the
+  person back. Photo suggestions and voice are off there (no PyTorch). WebSockets for Python
+  functions are a beta.
 
 ## Phase 10: the Admin panel
 
@@ -589,7 +605,7 @@ Known gaps, none of which breaks a rule:
 | 2026-11-30 | The app is named sur⁺. The folder, repository and package names stay. |
 | 2026-11-30 | The screens use the Ledger look (black, white and grey), restyled inside Streamlit rather than rebuilt as a web front end. |
 | 2026-12-01 | An Admin role manages the overall data from the app: donors, receivers and vehicles, accounts, and clean-up of food. A reset to the sample data, an audit log and a CSV import were left out. |
-| 2026-12-01 | sur⁺ goes live on a Docker host (Render or Railway), not Vercel, which cannot run a Streamlit server. The hosted app (`FOOD_AUTH=on`) signs people in with 2 demo accounts per role; the local demo stays open and offline. |
+| 2026-12-01 | sur⁺ goes live behind a sign-in page (`FOOD_AUTH=on`, 2 demo accounts per role; the local demo stays open and offline). Vercel was asked for and built (`serve.py`): the first note that it cannot run a Streamlit server was out of date. A Docker host (Render or Railway) stays as the other route. A signed 12-hour cookie keeps people signed in across Vercel's 5-minute connection cut. |
 | 2026-12-01 | The database can live in Supabase: schema `sur` in the `lore_mvp` project (a new project was refused by the free plan), reached by a login that owns only that schema. SQLite stays the default so the app runs offline and the tests need no server. |
 | 2026-12-01 | Vehicle tracking uses the driver's phone GPS, not a simulation. The app keeps only the latest position, deletes it when sharing stops, and stays on localhost unless someone opens it on purpose. |
 | 2026-11-30 | Voice: Whisper large-v3-turbo on this computer, several foods per recording, one Post for the checked list, recordings not saved, their text logged. |

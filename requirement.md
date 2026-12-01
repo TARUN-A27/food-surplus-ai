@@ -121,7 +121,7 @@ only to compost.
 | NFR-2 | Free tools only: Python, PuLP, OR-Tools, Streamlit, SQLite |
 | NFR-3 | Routes solve in under 10 s on the sample data |
 | NFR-4 | Tests run offline |
-| NFR-5 | Photos are of food only and stay on the local machine. Voice recordings are not saved and never leave it |
+| NFR-5 | Photos are of food only. A photo or a voice recording is read in memory and not saved, and goes only to machines we run: the computer running the app, or the model server it is set to use (`FOOD_MODEL_URL`, over https, with a shared secret). Never to a third party *(wording changed 2026-12-01 for the hosted app; to be agreed with the team)* |
 | NFR-6 | API keys come from environment variables and are never committed |
 | NFR-7 | Synthetic data and AI suggestions are labelled as such on screen |
 | NFR-8 | A driver's position is stored only as the latest one, in the app's database (this computer, or Supabase when `FOOD_DB` names it), and is shown only through an accepted match; a position older than 5 minutes, or rougher than 500 m, is not shown. The Driver and Coordinator maps send the points of a route, which can include that position, to the road service (NFR-11) |
