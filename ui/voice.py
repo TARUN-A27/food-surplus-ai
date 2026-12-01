@@ -1,5 +1,6 @@
-"""The recorder on step 1, and the screen where a spoken list is checked and posted
-(voice intake design). Nothing is posted until the supplier presses Post."""
+"""The recorder on step 1, the screen where a spoken list is checked and posted, and the food
+card it shares with the typed form (voice intake design). Nothing is posted until the supplier
+presses Post."""
 
 import re
 import time
@@ -13,6 +14,7 @@ from intake.spoken import plain
 from intake.text_parser import read_speech
 from intake.units import IST, meals_to_kg
 from store import actions, voice_log
+from ui import food_photo
 from ui import recorder as microphone
 from ui.common import (
     CATEGORY_LABELS,
@@ -29,6 +31,10 @@ from ui.common import (
     safety_ticks,
     sentence,
 )
+
+# What a card needs before it can be posted, and how a refusal asks for it.
+NEEDS = (("category", "choose a category"), ("diet", "choose veg or non-veg"),
+         ("amount", "enter a quantity"))
 
 
 def _record(path, record):
@@ -74,7 +80,7 @@ def _listen(recording, donor_id, language, tier, now, log_path):
     """Hear and read a recording, then show it for checking."""
     started = time.monotonic()
     try:
-        with st.spinner("Listening... about 20 seconds. The first time takes longer."):
+        with st.spinner("Listening... about half a minute. The first time takes longer."):
             heard = speech.transcribe(recording, language)
             reading = read_speech(heard.text, now)
     except ValueError as error:
@@ -131,17 +137,20 @@ def review(conn, donor_id: int, now: datetime, log_path) -> None:
             f"You said a time, {reading.unlisted_time:%H:%M}. Check each food's cooked time."
         )
     if not reading.items:
-        st.info("I didn't catch any food. Record again, or fill in the form.")
+        st.info("I didn't catch any food. Add one, record again, or fill in the form.")
     times = {item.cooked for item in reading.items if item.cooked}
     shared = times.pop() if len(times) == 1 else None  # offered to foods that had no time
+    added = voice.get("added", 0)
+    items = [*reading.items, *[None] * added]  # None: a card the supplier added
     foods = [
-        food
-        for number, item in enumerate(reading.items, 1)
-        if (food := _food(take, number, item, voice["tier"], shared, now))
+        details
+        for number, item in enumerate(items, 1)
+        if (details := food(f"voice_{take}_{number}", number, item, voice["tier"], shared, now))
     ]
+    st.button("Add another food", key="voice_add_food", on_click=_add)
     ticked = {}
     for tier in shelf_life.TIERS:
-        if any(food["tier"] == tier for food in foods):
+        if any(details["tier"] == tier for details in foods):
             with card(f"voice_ticks_{tier}"):
                 st.markdown(f"**For {TIER_LABELS[tier].lower()}**")
                 ticked[tier] = safety_ticks(tier, f"voice_{take}_tick_{tier}")
@@ -152,7 +161,13 @@ def review(conn, donor_id: int, now: datetime, log_path) -> None:
         pressed = st.button(label, type="primary", key="voice_post", disabled=not count)
     st.caption("Nothing is matched until you confirm.")
     if pressed:
-        _post(conn, donor_id, now, log_path, take, foods, ticked, len(reading.items) - count)
+        counts = {"added": added, "left_out": len(items) - count}
+        _post(conn, donor_id, now, log_path, take, foods, ticked, counts)
+
+
+def _add():
+    voice = st.session_state["voice"]
+    voice["added"] = voice.get("added", 0) + 1
 
 
 def _hint(value, suggested, guess=None, show=str):
@@ -174,77 +189,121 @@ def _use_time(key, moment):
     st.session_state[key] = moment
 
 
-def _food(take, number, item, default_tier, shared_time, now):
-    """One food's card. Returns its details, or None when left out."""
-    key = f"voice_{take}_{number}"
-    with card(f"voice_item_{take}_{number}"):
+def _heard_category(item, tier):
+    """The category the words gave, where this tier allows it."""
+    return item.category.value if item and item.category.value in categories_for(tier) else None
+
+
+def _photo(prefix, item):
+    """The card's own photo. A new one fills what the words left empty, and never veg."""
+    seen, fresh = food_photo.read(f"{prefix}_photo")
+    if seen and fresh:
+        said = item and item.diet.value
+        wanted = [(f"{prefix}_diet", said, seen.diet_detail.value)]
+        for tier in shelf_life.TIERS:
+            if seen.category in categories_for(tier):
+                key, said = f"{prefix}_category_{tier}", _heard_category(item, tier)
+                wanted.append((key, said, seen.category_detail.value))
+        for key, said, value in wanted:
+            if value and not said and st.session_state.get(key) is None:
+                st.session_state[key] = st.session_state[f"{key}_from_photo"] = value
+    return seen
+
+
+def food(prefix, number, item, default_tier, shared_time, now, boxed=True):
+    """One food's card. `prefix` names its widgets. `item` is what was heard, or None for a
+    food added by hand. `boxed` is off inside the typed form, which is a card already.
+    Returns the food's details, or None when left out."""
+    with card(f"food_{prefix}") if boxed else st.container(key=f"food_{prefix}"):
+        if not boxed:
+            st.divider()
         title, leave = st.columns([3, 1], vertical_alignment="center")
         title.subheader(f"Food {number}")
-        left_out = leave.checkbox("Leave this out", key=f"{key}_out")
-        st.text(item.words)
+        left_out = leave.checkbox("Leave this out", key=f"{prefix}_out")
+        if item:
+            st.text(item.words)
+        photo = _photo(prefix, item)
+        told = item or photo  # nothing to say under a field that nothing was read for
         first, second = st.columns(2, gap="medium")
         with first:
             tier = st.selectbox(
                 "For", shelf_life.TIERS, index=shelf_life.TIERS.index(default_tier),
-                format_func=TIER_LABELS.get, key=f"{key}_tier",
+                format_func=TIER_LABELS.get, key=f"{prefix}_tier",
             )
         with second:
             categories = categories_for(tier)
-            heard = item.category.value if item.category.value in categories else None
+            heard = _heard_category(item, tier)
+            key = f"{prefix}_category_{tier}"
             category = st.selectbox(
                 "Category", categories, index=categories.index(heard) if heard else None,
-                format_func=CATEGORY_LABELS.get, placeholder="Choose a category",
-                key=f"{key}_category_{tier}",
+                format_func=CATEGORY_LABELS.get, placeholder="Choose a category", key=key,
             )
-            if "scraps" in (item.category.value, item.category.guess) and tier != "compost":
+            if item and "scraps" in (item.category.value, item.category.guess) and tier != "compost":
                 st.caption("Scraps can only go to compost.")
-            _hint(category, heard, item.category.guess, CATEGORY_LABELS.get)
+            elif photo and photo.category == "scraps" and tier != "compost":
+                st.info("The photo looks like plate scraps. Choose Compost to use that category.")
+            if told:
+                guess = (item and item.category.guess) or (
+                    photo and photo.category in categories and photo.category_detail.guess
+                )
+                filled = heard or st.session_state.get(f"{key}_from_photo")
+                _hint(category, filled, guess, CATEGORY_LABELS.get)
         first, second = st.columns(2, gap="medium")
         with first:
             diets = list(DIET_LABELS)
+            said = item.diet.value if item else None
+            key = f"{prefix}_diet"
             diet = st.radio(
                 "Diet", diets, format_func=DIET_LABELS.get, horizontal=True,
-                index=diets.index(item.diet.value) if item.diet.value else None,
-                key=f"{key}_diet",
+                index=diets.index(said) if said else None, key=key,
             )
-            _hint(diet, item.diet.value, item.diet.guess, DIET_LABELS.get)
+            if told:
+                guess = (item and item.diet.guess) or (photo and photo.diet_detail.guess)
+                filled = said or st.session_state.get(f"{key}_from_photo")
+                _hint(diet, filled, guess, DIET_LABELS.get)
+            if photo:
+                food_photo.check_diet(photo, diet)
         with second:
+            amount_said = item.quantity.value if item else None
             unit = "kg"
             if tier == "people":
-                said = item.quantity.value[1] if item.quantity.value else "meals"
                 unit = st.radio(
-                    "Quantity in", UNITS, index=UNITS.index(said), format_func=str.capitalize,
-                    horizontal=True, key=f"{key}_unit",
+                    "Quantity in", UNITS, index=UNITS.index(amount_said[1] if amount_said else "meals"),
+                    format_func=str.capitalize, horizontal=True, key=f"{prefix}_unit",
                 )
             in_meals = unit == "meals"
-            suggested = (
-                amount_for(tier, unit, item.quantity.value) if item.quantity.value else None
-            )
+            suggested = amount_for(tier, unit, amount_said) if amount_said else None
             limit = actions.MAX_BATCH_KG
             amount = st.number_input(
                 "Quantity (meals)" if in_meals else "Quantity (kg)",
                 min_value=1 if in_meals else min_kg(tier),
                 max_value=amount_for(tier, unit, (limit, "kg")),
                 value=suggested, step=1 if in_meals else 1.0,
-                key=f"{key}_quantity_{tier}_{unit}",
+                key=f"{prefix}_quantity_{tier}_{unit}",
             )
-            _hint(amount, suggested)
-            if re.search(r"\blit(?:re|er)", plain(item.words), re.IGNORECASE):
-                st.caption("Litres are read as kg.")
+            if item:
+                _hint(amount, suggested)
+                if re.search(r"\blit(?:re|er)", plain(item.words), re.IGNORECASE):
+                    st.caption("Litres are read as kg.")
+            if photo and amount is not None:
+                food_photo.check_size(photo, amount, in_meals)
         first, second = st.columns(2, gap="medium")
         with first:
-            cooked_key = f"{key}_cooked"
+            cooked_key = f"{prefix}_cooked"
+            time_said = item.cooked if item else None
             earlier = (now - timedelta(minutes=30)).time().replace(second=0, microsecond=0)
-            st.session_state.setdefault(cooked_key, item.cooked or earlier)
+            st.session_state.setdefault(cooked_key, time_said or earlier)
             cooked = st.time_input("Cooked at", key=cooked_key, step=60)
-            _time_hint(cooked_key, cooked, item.cooked, shared_time, now)
+            if item or shared_time:
+                _time_hint(cooked_key, cooked, time_said, shared_time, now)
         with second:
+            stored = item.storage if item else None
             storage = st.selectbox(
                 "Storage", shelf_life.STORAGE, format_func=STORAGE_LABELS.get,
-                index=shelf_life.STORAGE.index(item.storage or "room"), key=f"{key}_storage",
+                index=shelf_life.STORAGE.index(stored or "room"), key=f"{prefix}_storage",
             )
-            if item.storage:
-                _hint(storage, item.storage)
+            if stored:
+                _hint(storage, stored)
         if category:
             deadline = shelf_life.deadline(tier, category, storage, _cooked_at(now, cooked))
             if deadline <= now:
@@ -261,6 +320,40 @@ def _food(take, number, item, default_tier, shared_time, now):
         "amount": amount, "unit": unit, "cooked_at": _cooked_at(now, cooked),
         "storage": storage,
     }
+
+
+def missing(food):
+    """What a food still needs before it can be posted, or ""."""
+    return ", ".join(words for field, words in NEEDS if food[field] is None)
+
+
+def still_needed(prefix, default_tier):
+    """`missing` for a card, read from its widgets before the next run draws them."""
+    state = st.session_state
+    if state.get(f"{prefix}_out"):
+        return ""
+    tier = state.get(f"{prefix}_tier", default_tier)
+    unit = state.get(f"{prefix}_unit", "meals") if tier == "people" else "kg"
+    return missing({
+        "category": state.get(f"{prefix}_category_{tier}"),
+        "diet": state.get(f"{prefix}_diet"),
+        "amount": state.get(f"{prefix}_quantity_{tier}_{unit}"),
+    })
+
+
+def batches(foods, donor_id, ticked):
+    """The checked foods as store.actions.post_batches takes them; `ticked` holds each tier's."""
+    return [
+        {
+            "label": food["label"], "donor_id": donor_id, "tier": food["tier"],
+            "category": food["category"], "diet": food["diet"],
+            "quantity_kg": meals_to_kg(food["amount"]) if food["unit"] == "meals"
+            else food["amount"],
+            "cooked_at": food["cooked_at"], "storage": food["storage"],
+            "ticked": ticked[food["tier"]],
+        }
+        for food in foods
+    ]
 
 
 def _time_hint(key, chosen, said, shared, now):
@@ -283,39 +376,23 @@ def _time_hint(key, chosen, said, shared, now):
     )
 
 
-def _post(conn, donor_id, now, log_path, take, foods, ticked, left_out):
-    needs = (("category", "choose a category"), ("diet", "choose veg or non-veg"),
-             ("amount", "enter a quantity"))
-    problems = []
-    for food in foods:
-        missing = [words for field, words in needs if food[field] is None]
-        if missing:
-            problems.append(f"{food['label']}: {', '.join(missing)}.")
+def _post(conn, donor_id, now, log_path, take, foods, ticked, counts):
+    problems = [f"{food['label']}: {words}." for food in foods if (words := missing(food))]
     for problem in problems:
         st.error(problem)
     if problems:
         return
-    batches = [
-        {
-            "label": food["label"], "donor_id": donor_id, "tier": food["tier"],
-            "category": food["category"], "diet": food["diet"],
-            "quantity_kg": meals_to_kg(food["amount"]) if food["unit"] == "meals"
-            else food["amount"],
-            "cooked_at": food["cooked_at"], "storage": food["storage"],
-            "ticked": ticked[food["tier"]],
-        }
-        for food in foods
-    ]
+    checked = batches(foods, donor_id, ticked)
     try:
-        posted = actions.post_batches(conn, batches, now)
+        posted = actions.post_batches(conn, checked, now)
     except ValueError as error:
         st.error(sentence(str(error)))
         return
     _record(log_path, {
-        "event": "posted", "at": now, "donor": donor_id, "take": take, "left_out": left_out,
+        "event": "posted", "at": now, "donor": donor_id, "take": take, **counts,
         "batches": [
             {"id": number, **{k: v for k, v in batch.items() if k not in ("label", "ticked")}}
-            for number, batch in zip(posted, batches)
+            for number, batch in zip(posted, checked)
         ],
     })
     _drop()

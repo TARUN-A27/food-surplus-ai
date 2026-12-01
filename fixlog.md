@@ -14,6 +14,18 @@ rediscovers them.
 
 ---
 
+### 2026-12-01: spoken food came out garbled or lost its amount (Claude)
+- **Symptom:** in the user's recordings "curd" came out as "code", "litres" as "letters" (so
+  the amount was left empty), "biryani" as "miryani", and some clips as nonsense.
+- **Root cause (likely, from code and a test sound):** the recorder brought 48 kHz down to 16
+  kHz by averaging, so a 12 kHz tone came out at a third of its strength as 4 kHz, inside the
+  speech; the browser's noise and echo filters were on; Whisper took its first guess.
+- **Fix:** a windowed-sinc filter before downsampling and both filters off
+  (`ui/recorder.py`), beam search with 5 (`intake/speech.py`), "letters" after a number read
+  as litres and more spellings of biryani (`intake/spoken.py`, `intake/text_parser.py`).
+- **Verify:** `tests/test_speech.py`, `test_spoken.py`, `test_voice_reader.py`. The filter was
+  checked in a browser with tones (12 kHz removed, 1 and 5 kHz kept); not with a voice.
+
 ### 2026-12-01: a posted batch showed no clear message and left the filled form on screen (Claude)
 - **Symptom:** a supplier pressed Confirm batch; the page stayed on "Check and confirm" with the
   form still filled and no message at the top (the success line sat under the button for one

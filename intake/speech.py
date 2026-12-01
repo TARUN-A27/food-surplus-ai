@@ -96,6 +96,7 @@ def recognise_here(audio, language):
         words = model.generate(
             features.input_features, attention_mask=features.attention_mask,
             language=language, task="transcribe",
+            num_beams=5,  # weigh five ways of hearing it: slower, with fewer wrong words
             max_new_tokens=440,  # thirty seconds of Tamil takes many tokens; the limit is 448
         )
     return processor.batch_decode(words, skip_special_tokens=True)[0].strip()

@@ -124,3 +124,16 @@ NIGHT = datetime(2026, 11, 30, 22, 0, tzinfo=IST)
 )
 def test_a_cooked_time_that_was_said(said, now, expected):
     assert heard_time(said, now) == expected
+
+
+@pytest.mark.parametrize(
+    "heard, read",
+    [
+        ("6 letters of chicken gravy", "6 litres of chicken gravy"),
+        ("ten letter of curd", "10 litres of curd"),
+        ("2.5 letters of milk", "2.5 litres of milk"),
+        ("I sent letters to 6 homes", "I sent letters to 6 homes"),
+    ],
+)
+def test_litres_heard_as_letters_after_a_number_are_litres(heard, read):
+    assert plain(heard) == read

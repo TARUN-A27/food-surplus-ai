@@ -57,17 +57,20 @@ Qwen 3 4B on Ollama splits the text into foods; the app reads the details.
 - Rejected after trying: a smaller 8-bit Whisper (twice as fast, but heard "vegetable oil"
   for "veg pulao") and a food-word hint to Whisper (it turned "fish" into "fridge").
 - Whisper takes about 8 s a recording on the processor, which keeps Qwen on the graphics
-  card. **About 15 to 25 s from stopping to the check screen.**
+  card. **About 15 to 25 s from stopping to the check screen.** Since 2026-12-01 it weighs five
+  ways of hearing each sentence, about 7 s more (measured on a made-up 10 s sound).
 - On silence and noise Whisper "hears" words ("you", "I am coming").
 
 ## How it works
 
 1. The supplier chooses who it is for and the language, then records. The browser recorder
    (`ui/recorder.py`, no new package) stops after 2.5 s of quiet once speech was heard, after
-   30 s, or after 8 s with no speech. Speech is sound well above the room's noise.
+   30 s, or after 8 s with no speech. Speech is sound well above the room's noise. The
+   browser's noise and echo filters are off (they blur words), and the sound is filtered before
+   it is brought down to 16 kHz.
 2. A silent or under one second recording is refused: "I didn't hear anything."
-3. Whisper writes the words in the chosen language (`intake/speech.py`; pinned version,
-   loaded from the saved copy without the network). Detection was dropped: it took the user's
+3. Whisper writes the words in the chosen language, searching five ways (`intake/speech.py`;
+   pinned version, loaded from the saved copy without the network). Detection was dropped: it took the user's
    Tamil for English several times and wrote nonsense.
 4. Qwen splits the text into one item per food and copies the words about each one. The copy
    may differ in spacing and punctuation ("biry-ani"); the app keeps the words as heard. An item
@@ -80,7 +83,7 @@ Qwen 3 4B on Ollama splits the text into foods; the app reads the details.
 
 | Detail | Filled when | Otherwise |
 |---|---|---|
-| Quantity | The item's words hold exactly one amount, in meals or kg, that the app reads itself. Litres are read as kg, and the card says so | Empty, also when a unit is heard without its number |
+| Quantity | The item's words hold exactly one amount, in meals or kg, that the app reads itself. Litres are read as kg, and the card says so; "letters" after a number is a misheard "litres" | Empty, also when a unit is heard without its number |
 | Category | Any variety is filed under its common category: the food words decide (a mix with a gravy is gravy); with no known word, Qwen's category if it has the shortest times (cooked meal, gravy, cut fruit) | Empty, with a guess |
 | Veg or non-veg | Non-veg: a word for egg, meat or fish, or Qwen says non-veg. Veg: the supplier says veg, or the dish is never made with meat (sambar, dal, curd, rice, idli, roti, vegetables) and Qwen does not disagree | Empty, with a guess: a dish that can be either (biryani, curry, kurma) or a disagreement |
 | Storage | A fridge or cold-store word: chilled | Room temperature |
@@ -95,7 +98,7 @@ Qwen 3 4B on Ollama splits the text into foods; the app reads the details.
 - Step 1, under the three choices: "Or say it all", "Speak in" (English, தமிழ், हिन्दी), the
   microphone with a level bar, and "Say each food, how much, and when it was cooked. Your words
   are turned into text on this computer and kept in a log here; the recording is not saved."
-  While working: "Listening… about 20 seconds". Without the packages: "Voice is off. To turn it
+  While working: "Listening… about half a minute". Without the packages: "Voice is off. To turn it
   on: uv sync --extra voice".
 - **Check what I heard:** the language and the text heard, then one card per food with who it is for, category, veg or non-veg, quantity, cooked time, storage and "Leave this out". Filled
   fields say "Suggested"; empty ones "Please choose". The safety ticks appear once per tier.

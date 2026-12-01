@@ -11,7 +11,8 @@ from intake.speech import Heard
 from intake.spoken import heard_time
 from intake.text_parser import read_speech
 from intake.units import IST
-from test_app import database, no_real_model, saved  # noqa: F401  (fixtures)
+from test_app import card_photo, database, no_real_model, saved  # noqa: F401  (fixtures)
+from test_photo_classifier import favouring
 from test_voice_reader import THREE, food, model
 from ui import recorder
 
@@ -228,3 +229,92 @@ def test_an_amount_heard_in_no_food_is_pointed_out(database):
     app = screen(foods=(food("veg pulao"), FOODS[1], FOODS[2]))
 
     assert any("30 meals" in warning.value for warning in app.warning)
+
+
+# Foods the voice missed can be added, and every card takes a photo.
+
+
+def add(app):
+    app.button(key="voice_add_food").click().run()
+    assert not app.exception
+    return app
+
+
+def test_a_missed_food_can_be_added_and_posted_with_the_rest(database):
+    app = add(checked(screen()))
+
+    assert [s.value for s in app.subheader if s.value.startswith("Food ")] == [
+        "Food 1", "Food 2", "Food 3", "Food 4",
+    ]
+    assert app.selectbox(key="voice_1_4_category_people").value is None
+    assert app.radio(key="voice_1_4_diet").value is None
+    assert app.number_input(key="voice_1_4_quantity_people_meals").value is None
+    assert not any(c.value.startswith("Please choose") for c in app.caption)
+
+    post(app)
+    assert [e.value for e in app.error] == [
+        "Food 4: choose a category, choose veg or non-veg, enter a quantity."
+    ]
+    assert saved(database, "SELECT COUNT(*) FROM batches")[0] == 0
+
+    app.selectbox(key="voice_1_4_category_people").set_value("bread")
+    app.radio(key="voice_1_4_diet").set_value("veg")
+    app.number_input(key="voice_1_4_quantity_people_meals").set_value(10)
+    post(app)
+
+    assert saved(database, "SELECT COUNT(*), SUM(quantity_kg) FROM batches")[:] == (4, 34.0)
+    [posted] = [entry for entry in log(database) if entry["event"] == "posted"]
+    assert (posted["added"], posted["left_out"]) == (1, 0)
+
+
+def test_an_added_food_left_out_is_counted_as_left_out(database):
+    app = add(checked(screen()))
+    app.checkbox(key="voice_1_4_out").check()
+    post(app)
+
+    assert saved(database, "SELECT COUNT(*) FROM batches")[0] == 3
+    [posted] = [entry for entry in log(database) if entry["event"] == "posted"]
+    assert (posted["added"], posted["left_out"]) == (1, 1)
+
+
+def test_a_food_can_be_added_when_none_was_heard(database):
+    app = add(screen("hello there", ()))
+
+    assert [s.value for s in app.subheader if s.value.startswith("Food ")][-1].startswith("Food ")
+    assert app.button(key="voice_post").disabled is False
+
+
+def test_a_photo_on_a_card_fills_only_what_the_words_left_empty(database, card_photo):
+    card_photo("voice_1_4_photo", favouring("bread", "non_veg"))
+    app = screen(f"{THREE} {KURMA}", (*FOODS, food(KURMA, category="gravy_dairy")))
+
+    assert app.selectbox(key="voice_1_4_category_people").value == "gravy_dairy"  # as heard
+    assert app.radio(key="voice_1_4_diet").value == "non_veg"  # nobody had said
+    assert app.radio(key="voice_1_1_diet").value == "veg"  # another card is not touched
+    assert len([m for m in app.markdown if "Photo guess" in m.value]) == 1
+
+
+def test_a_photo_fills_an_added_food(database, card_photo):
+    card_photo("voice_1_4_photo", favouring("bread", "non_veg"))
+    app = add(screen())
+
+    assert app.selectbox(key="voice_1_4_category_people").value == "bread"
+    assert app.radio(key="voice_1_4_diet").value == "non_veg"
+
+
+def test_a_non_veg_photo_never_changes_a_veg_card_but_asks_to_check(database, card_photo):
+    card_photo("voice_1_1_photo", favouring("cooked_meal", "non_veg"))
+    app = screen()
+
+    assert app.radio(key="voice_1_1_diet").value == "veg"
+    assert any(w.value.startswith("The photo looks non-veg") for w in app.warning)
+
+
+def test_a_card_quantity_far_from_its_photo_is_pointed_out(database, card_photo):
+    card_photo("voice_1_2_photo", favouring("gravy_dairy", "veg", size="small"))
+    app = screen()  # 8 kg of sambar
+
+    assert any(
+        w.value.startswith("The photo suggests about 0.4 to 3 kg, but you entered 8 kg.")
+        for w in app.warning
+    )
