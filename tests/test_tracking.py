@@ -3,8 +3,15 @@ from datetime import timedelta
 import pytest
 
 from match.assignment import travel_minutes
-from route.runs import plan_pickups
-from route.tracking import SERVICE_MINUTES, STALE_MINUTES, arrivals, fresh, remaining_stops
+from route.runs import accept_pickups
+from route.tracking import (
+    SERVICE_MINUTES,
+    STALE_MINUTES,
+    arrivals,
+    fresh,
+    remaining_stops,
+    usable,
+)
 from store import actions, queries
 from store.db import SCHEMA_VERSION
 from test_route_runs import NOW, add_match, database, saved
@@ -20,7 +27,7 @@ def positions(conn):
 
 def planned_match(conn):
     match = add_match(conn)
-    plan_pickups(conn, NOW)
+    accept_pickups(conn, 1, [match], NOW)
     return match
 
 
@@ -180,3 +187,13 @@ def test_a_second_delivery_waits_for_the_first_in_the_estimate():
     ordered = [estimate[(s.match_id, s.kind)] for s in stops]
     assert ordered == sorted(ordered)
     assert ordered[-1] - ordered[0] >= timedelta(minutes=3 * SERVICE_MINUTES)
+
+
+@pytest.mark.parametrize("metres, usable_one", [(20, True), (500, True), (501, False), (95852, False)])
+def test_only_an_accurate_recent_position_is_where_the_vehicle_is(metres, usable_one):
+    conn = database()
+    actions.save_position(conn, 1, 12.97, 77.59, metres, NOW)
+    [row] = positions(conn)
+    assert usable(row, NOW) is usable_one
+    assert not usable(row, NOW + timedelta(minutes=10))
+    assert not usable(None, NOW)

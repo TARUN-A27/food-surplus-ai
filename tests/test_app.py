@@ -8,11 +8,12 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from intake.units import IST
-from route.runs import plan_pickups
+from route import roads
+from route.runs import accept_pickups
 from store import actions, auth, manage
 from store.db import connect, create_schema
 from test_photo_classifier import favouring
-from ui import driver, supplier
+from ui import driver, maps, supplier
 
 TABS = {
     "Supplier": ["Post surplus", "My donations"],
@@ -38,7 +39,7 @@ def database(tmp_path, monkeypatch):
         "INSERT INTO receivers VALUES (1, 'Sample Shelter 1', 'ngo', 12.97, 77.60, 100,"
         " '00:00', '23:59', 'any')"
     )
-    conn.execute("INSERT INTO vehicles VALUES (1, 'Sample Van 1', 500, 1, 'food', 12.97, 77.59)")
+    conn.execute("INSERT INTO vehicles VALUES (1, 'Sample Van 1', 500, 1, 'food', 12.97, 77.59, NULL)")
     conn.commit()
     conn.close()
     monkeypatch.setenv("FOOD_DB", str(path))
@@ -150,20 +151,20 @@ def test_a_long_history_is_cut_to_twenty_without_hiding_a_live_batch(database):
     assert "Pickup time: not planned yet." in captions
 
 
-def add_match(conn, kg, offered_kg, status="offered", minutes=120):
-    """One open batch of bread for people, with one match to the only receiver."""
+def add_match(conn, kg, offered_kg, status="offered", minutes=120, donor=1, receiver=1):
+    """One open batch of bread for people, with one match to a receiver. Returns its id."""
     now = datetime.now(IST)
     batch_id = conn.execute(
         "INSERT INTO batches (donor_id, tier, category, diet, quantity_kg, cooked_at,"
         " storage, feed_check, deadline)"
-        " VALUES (1, 'people', 'bread', 'veg', ?, ?, 'room', 0, ?)",
-        (kg, now.isoformat(), (now + timedelta(minutes=minutes)).isoformat()),
+        " VALUES (?, 'people', 'bread', 'veg', ?, ?, 'room', 0, ?)",
+        (donor, kg, now.isoformat(), (now + timedelta(minutes=minutes)).isoformat()),
     ).lastrowid
-    conn.execute(
+    return conn.execute(
         "INSERT INTO matches (batch_id, receiver_id, quantity_kg, status, offered_at)"
-        " VALUES (?, 1, ?, ?, ?)",
-        (batch_id, offered_kg, status, now.isoformat()),
-    )
+        " VALUES (?, ?, ?, ?, ?)",
+        (batch_id, receiver, offered_kg, status, now.isoformat()),
+    ).lastrowid
 
 
 @pytest.mark.parametrize("role, other_party", [("Supplier", "receivers"), ("Receiver", "donors")])
@@ -265,14 +266,15 @@ def test_a_long_name_cannot_push_the_amounts_out_of_a_table(database):
     with conn:
         add_match(conn, 8, 4)  # leaves food waiting
         add_match(conn, 8, 8, "accepted")
-        add_match(conn, 600, 600, "accepted")  # too big for the van: dropped
+        too_big = add_match(conn, 600, 600, "accepted")  # the van takes 500 kg
         add_match(conn, 8, 8, "received")
         conn.execute(
             "UPDATE matches SET received_kg = 8, received_at = offered_at WHERE status = 'received'"
         )
     conn.close()
     app = start("Coordinator")
-    app.button(key="plan_routes").click().run()
+    app.button(key="accept_pickups").click().run()
+    app.button(key=f"drop_{too_big}").click().run()
 
     capped = []
     for frame in app.dataframe:
@@ -292,40 +294,201 @@ def test_the_routes_tab_says_when_nothing_is_accepted(database):
     assert "Nothing accepted yet." in [info.value for info in start("Coordinator").info]
 
 
-def test_planning_shows_each_stop_and_the_supplier_sees_the_pickup(database):
-    conn = connect(database)
-    with conn:
-        add_match(conn, 8, 8, "accepted")
-    conn.close()
-    app = start("Coordinator")
-    app.button(key="plan_routes").click().run()
+# --- the coordinator takes pickups for a driver ---
 
-    assert [message.value for message in app.success] == ["1 delivery planned."]
+
+def seeded_pickups(path, *matches):
+    """Accepted matches in the app's database; each is a dict for add_match."""
+    conn = connect(path)
+    with conn:
+        conn.execute("INSERT INTO donors VALUES (2, 'Sample Donor 2', 12.97, 77.58)")
+        ids = [add_match(conn, 8, 8, "accepted", **match) for match in matches]
+    conn.close()
+    return ids
+
+
+def add_second_ngo(path):
+    """Sample Shelter 2, with Sample Van 2 of its own."""
+    conn = connect(path)
+    with conn:
+        conn.execute(
+            "INSERT INTO receivers VALUES (2, 'Sample Shelter 2', 'ngo', 12.97, 77.61, 100,"
+            " '00:00', '23:59', 'any')"
+        )
+        conn.execute(
+            "INSERT INTO vehicles VALUES (2, 'Sample Van 2', 500, 1, 'food', 12.97, 77.61, 2)"
+        )
+    conn.close()
+
+
+def ticks(app):
+    return {box.key: box.value for box in app.checkbox if box.key.startswith("take_")}
+
+
+def accept_button(app):
+    return app.button(key="accept_pickups")
+
+
+def test_the_best_plan_is_ticked_and_only_the_best_three_are_marked(database):
+    ids = seeded_pickups(database, {}, {"donor": 2}, {}, {"donor": 2})
+    app = start("Coordinator")
+
+    assert ticks(app) == {f"take_1_{match}": True for match in ids}
+    marked = [m.value for m in app.markdown if "Best " in m.value]
+    assert len(marked) == 3 and "Best 1" in marked[0]
+    assert accept_button(app).label == "Accept 4 pickups"
     [stops] = [f.value for f in app.dataframe if "Stop" in f.value.columns]
-    assert list(stops["Stop"]) == ["Pick up", "Drop off"]
+    assert list(stops["Stop"]).count("Pick up") == 4
+
+
+def test_unticking_changes_what_would_be_accepted_and_the_best_plan_ticks_it_again(database):
+    first, second = seeded_pickups(database, {}, {"donor": 2})
+    app = start("Coordinator")
+    app.checkbox(key=f"take_1_{second}").uncheck().run()
+    assert accept_button(app).label == "Accept 1 pickup"
+
+    app.checkbox(key=f"take_1_{first}").uncheck().run()
+    assert not [b for b in app.button if b.key == "accept_pickups"]
+    assert "Tick a pickup to see the route." in [c.value for c in app.caption]
+
+    app.button(key="use_best_1").click().run()
+    assert ticks(app) == {f"take_1_{first}": True, f"take_1_{second}": True}
+
+
+def test_accepting_sends_the_ticked_pickups_and_the_supplier_sees_the_pickup(database):
+    first, second = seeded_pickups(database, {}, {"donor": 2})
+    app = start("Coordinator")
+    app.checkbox(key=f"take_1_{second}").uncheck().run()
+    accept_button(app).click().run()
+
+    assert not app.exception
+    assert [m.value for m in app.success] == ["Sent 1 pickup to the driver."]
+    assert list(ticks(app)) == [f"take_1_{second}"]  # the accepted one has left the list
+    assert saved(database, f"SELECT vehicle_id FROM matches WHERE id = {first}")[0] == 1
+    assert saved(database, f"SELECT vehicle_id FROM matches WHERE id = {second}")[0] is None
     assert "Sample Van 1" in [text.value for text in app.text]
-    [offers] = [f.value for f in app.dataframe if "Status" in f.value.columns]
-    assert list(offers["Status"]) == ["Accepted"]
 
     switch(app, "Supplier")
     [pickup] = [t.value for t in app.text if t.value.startswith("Pickup ")]
     assert pickup.endswith(", Sample Van 1")
-    assert "Pickup time: not planned yet." not in [c.value for c in app.caption]
 
 
-def test_a_delivery_no_vehicle_can_make_is_listed_as_dropped_everywhere(database):
+def test_a_pickup_that_cannot_be_fitted_in_is_named_and_accept_is_off(database):
+    first, second = seeded_pickups(database, {"minutes": 10}, {"donor": 2, "minutes": 20})
+    app = start("Coordinator")
+    assert ticks(app) == {f"take_1_{first}": True, f"take_1_{second}": False}
+
+    app.checkbox(key=f"take_1_{second}").check().run()
+
+    assert [w.value for w in app.warning] == [
+        "Not all of these can be delivered in time. Untick one:"
+    ]
+    assert "Sample Donor 2 → Sample Shelter 1" in [t.value for t in app.text]
+    assert accept_button(app).proto.disabled
+    assert saved(database, "SELECT count(*) FROM matches WHERE vehicle_id IS NOT NULL")[0] == 0
+
+
+def waiting_table(app):
+    return [f.value for f in app.dataframe if "Waiting" in f.value.columns]
+
+
+def test_the_drivers_with_pickups_are_listed_and_the_list_follows_an_accept(database):
+    seeded_pickups(database, {}, {"donor": 2})
+    app = start("Coordinator")
+    [drivers] = waiting_table(app)
+    assert drivers.to_dict("records") == [
+        {"Driver": "Sample Van 1", "NGO": "Shared", "Waiting": 2}
+    ]
+    # The count comes before the NGO's name, so a phone shows it without scrolling.
+    assert list(drivers.columns) == ["Driver", "Waiting", "NGO"]
+    # A count in the picker's own words would go stale in the browser, so it holds none.
+    assert app.selectbox(key="dispatch_driver").options == ["Sample Van 1 · Shared"]
+
+    accept_button(app).click().run()
+
+    assert not waiting_table(app)
+
+
+def test_an_ngos_driver_with_pickups_is_listed_and_chosen_before_a_shared_one(database):
+    add_second_ngo(database)
+    seeded_pickups(database, {}, {"donor": 2}, {"receiver": 2})
+    app = start("Coordinator")
+
+    [drivers] = waiting_table(app)
+    assert list(drivers["Driver"]) == ["Sample Van 2", "Sample Van 1"]
+    assert app.selectbox(key="dispatch_driver").value == 2
+
+
+def test_the_first_driver_with_pickups_is_chosen_and_stays_chosen(database):
+    add_second_ngo(database)
+    seeded_pickups(database, {"receiver": 2}, {"receiver": 2, "donor": 2})
+    app = start("Coordinator")
+    driver_pick = app.selectbox(key="dispatch_driver")
+    assert driver_pick.value == 2
+    assert "Sample Van 2 · Sample Shelter 2" in driver_pick.options
+
+    app.checkbox(key=[k for k in ticks(app)][0]).uncheck().run()
+    accept_button(app).click().run()
+    assert app.selectbox(key="dispatch_driver").value == 2
+
+    app.selectbox(key="dispatch_driver").set_value(1).run()
+    assert ticks(app) == {}
+    assert any(
+        i.value.startswith("No pickups waiting for this driver.") for i in app.info
+    )
+
+
+def test_a_pickup_nobody_can_deliver_can_be_dropped(database):
     conn = connect(database)
     with conn:
-        add_match(conn, 600, 600, "accepted")  # the only van takes 500 kg
+        match = add_match(conn, 600, 600, "accepted")  # the only van takes 500 kg
     conn.close()
     app = start("Coordinator")
-    assert "Waiting for a route" in [title.value for title in app.subheader]
-    app.button(key="plan_routes").click().run()
+    assert "No driver can deliver these" in [title.value for title in app.subheader]
 
-    assert [message.value for message in app.success] == ["0 deliveries planned. 1 dropped."]
+    app.button(key=f"drop_{match}").click().run()
+
+    assert not app.exception
     assert "Dropped" in [title.value for title in app.subheader]
     [offers] = [f.value for f in app.dataframe if "Status" in f.value.columns]
     assert list(offers["Status"]) == ["Dropped"]  # the Matches tab is up to date too
+
+
+def test_a_pickup_no_driver_can_take_yet_is_listed_as_waiting(database):
+    opens = datetime.now(IST) + timedelta(hours=4)  # past the planner's 3 hours of waiting
+    if f"{opens:%H:%M}" == "23:59":
+        opens -= timedelta(minutes=1)
+    conn = connect(database)
+    with conn:
+        conn.execute(
+            "UPDATE receivers SET opens = ?, closes = ?",
+            (f"{opens:%H:%M}", f"{opens + timedelta(minutes=1):%H:%M}"),
+        )
+        add_match(conn, 8, 8, "accepted", minutes=30 * 60)
+    conn.close()
+    app = start("Coordinator")
+
+    assert "Waiting for later" in [title.value for title in app.subheader]
+    assert not [b for b in app.button if b.key.startswith(("drop_", "accept_"))]
+
+
+@pytest.mark.parametrize("party", ["donors", "receivers"])
+@pytest.mark.parametrize(
+    "name", ["**Bold** ![x](https://example.com/p.png)", "<img src=x onerror=alert(1)>"]
+)
+def test_the_coordinators_pickups_show_a_name_as_typed(party, name, database):
+    conn = connect(database)
+    with conn:
+        conn.execute(f"UPDATE {party} SET name = ?", (name,))
+        add_match(conn, 8, 8, "accepted")
+        add_match(conn, 600, 600, "accepted")  # listed as one nobody can deliver
+    conn.close()
+    app = start("Coordinator")
+
+    assert any(name in block.value for block in app.text)
+    assert "onerror" not in drawn_html(app)
+    shown = [block.value for block in (*app.markdown, *app.caption)]
+    assert not any("example.com" in value or "onerror" in value for value in shown)
 
 
 @pytest.mark.parametrize("role", ["Supplier", "Receiver"])
@@ -868,8 +1031,8 @@ def planned_match(path):
     conn = connect(path)
     with conn:
         add_match(conn, 8, 8, "accepted")
-    plan_pickups(conn, datetime.now(IST))
     match = conn.execute("SELECT max(id) FROM matches").fetchone()[0]
+    accept_pickups(conn, 1, [match], datetime.now(IST))
     conn.close()
     return match
 
@@ -901,9 +1064,93 @@ def test_the_driver_sees_the_stops_and_marks_a_pickup_done(database, phone):
 
 def test_a_driver_with_no_stops_is_told_who_plans_them(database, phone):
     app = switch(start("Supplier"), "Driver")
-    assert "No stops planned for this vehicle. The coordinator plans routes." in [
+    assert "No stops yet. The coordinator sends pickups to this vehicle." in [
         i.value for i in app.info
     ]
+
+
+def directions(app):
+    return [element.proto.url for element in app.get("link_button")]
+
+
+def to(lat, lon):
+    return (
+        "https://www.google.com/maps/dir/?api=1"
+        f"&destination={lat:.5f},{lon:.5f}&travelmode=driving"
+    )
+
+
+def test_the_next_stop_comes_first_with_directions_to_each_stop(database, phone):
+    planned_match(database)
+    app = switch(start("Supplier"), "Driver")
+
+    assert [s.value for s in app.subheader][-2:] == ["Next: pick up", "Then"]
+    assert directions(app) == [to(12.97, 77.59), to(12.97, 77.60)]
+    assert any("0.0 km, about 0 min** in a straight line from your vehicle's start" in line
+               for line in words(app))
+
+
+def test_with_a_shared_position_the_distance_is_from_the_driver(database, phone):
+    planned_match(database)
+    share(database)  # about 1.1 km south of the supplier
+    app = switch(start("Supplier"), "Driver")
+
+    assert any("1.1 km, about 3 min** in a straight line from you" in line for line in words(app))
+
+
+def test_the_road_distance_is_shown_when_the_route_service_answers(database, phone, monkeypatch):
+    planned_match(database)
+    asked = []
+
+    def answer(points, fetch=None):
+        asked.append(points)
+        legs = ((2.4, 5.0), (1.2, 3.0))
+        return roads.Road(((77.59, 12.97), (77.60, 12.97)), 3.6, 8.0, legs)
+
+    monkeypatch.setattr(roads, "road", answer)
+    maps._road.clear()
+    app = switch(start("Supplier"), "Driver")
+    maps._road.clear()
+
+    assert any("2.4 km, about 5 min** by road from your vehicle's start" in line
+               for line in words(app))
+    assert [len(points) for points in asked] == [3]  # the start and both stops
+
+
+def test_after_the_pickup_the_drop_off_is_next(database, phone):
+    match = planned_match(database)
+    app = switch(start("Supplier"), "Driver")
+    app.button(key=f"picked_{match}").click().run()
+
+    assert not app.exception
+    assert "Next: drop off" in [s.value for s in app.subheader]
+    assert directions(app) == [to(12.97, 77.60)]
+
+
+def test_two_stops_at_one_place_are_both_listed(database, phone):
+    planned_match(database)
+    planned_match(database)
+    app = switch(start("Supplier"), "Driver")
+
+    assert not app.exception
+    assert len(directions(app)) == 4
+
+
+@pytest.mark.parametrize(
+    "name", ["**Bold** ![x](https://example.com/p.png)", "<img src=x onerror=alert(1)>"]
+)
+def test_the_driver_sees_a_name_as_typed(name, database, phone):
+    conn = connect(database)
+    with conn:
+        conn.execute("UPDATE donors SET name = ?", (name,))
+        conn.execute("UPDATE receivers SET name = ?", (name,))
+    conn.close()
+    planned_match(database)
+    app = switch(start("Supplier"), "Driver")
+
+    assert [t.value for t in app.text] == [name, name]
+    assert "onerror" not in drawn_html(app)
+    assert not any("example.com" in line or "onerror" in line for line in words(app))
 
 
 def test_the_phones_position_is_kept_and_stopping_forgets_it(database, phone):

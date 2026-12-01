@@ -35,6 +35,7 @@ class Job:
     dropoff: tuple[float, float]
     opens: str
     closes: str
+    pool: int | None = None  # whose vehicles may carry it: that NGO's own, or shared (None)
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,7 @@ class FreeVehicle:
     lat: float
     lon: float
     free_at: datetime
+    owner: int | None = None  # the NGO it belongs to
 
 
 @dataclass(frozen=True)
@@ -95,7 +97,11 @@ def _openings(job, start):
 
 
 def _can_carry(vehicle, job):
-    return suits(vehicle, job.need) and _load(job.kg) <= _room(vehicle.kg)
+    return (
+        vehicle.owner == job.pool
+        and suits(vehicle, job.need)
+        and _load(job.kg) <= _room(vehicle.kg)
+    )
 
 
 def _can_serve(job, vehicles, free, openings):
@@ -112,20 +118,53 @@ def _can_serve(job, vehicles, free, openings):
     return False
 
 
+def _start(now):
+    """The first whole minute from `now`: the planner counts minutes from it."""
+    start = now.astimezone(IST).replace(second=0, microsecond=0)
+    return start if start >= now else start + timedelta(minutes=1)
+
+
+def _ready(vehicle, start):
+    return max(ceil((vehicle.free_at - start).total_seconds() / 60), 0)
+
+
+def _soon(openings):
+    return [(first, last) for first, last in openings if first <= MAX_WAIT_HOURS * 60]
+
+
+def alone(job: Job, vehicle: FreeVehicle, now: datetime) -> Trip | None:
+    """The times if the vehicle took only this job, or None when it cannot take it now."""
+    if not _can_carry(vehicle, job):
+        return None
+    start = _start(now)
+    picked = _ready(vehicle, start) + _drive((vehicle.lat, vehicle.lon), job.pickup)
+    arrives = picked + SERVICE_MINUTES + _drive(job.pickup, job.dropoff)
+    for first, last in _soon(_openings(job, start)):
+        if (dropped := max(first, arrives)) <= last:
+            return Trip(
+                job.match_id, vehicle.id,
+                start + timedelta(minutes=picked), start + timedelta(minutes=dropped),
+            )
+    return None
+
+
+def servable(job: Job, vehicles: Iterable[FreeVehicle], now: datetime) -> bool:
+    """Whether one of these vehicles could still do it, now or at a later opening."""
+    vehicles, start = list(vehicles), _start(now)
+    ready = [_ready(vehicle, start) for vehicle in vehicles]
+    return _can_serve(job, vehicles, ready, _openings(job, start))
+
+
 def plan_routes(jobs: Iterable[Job], vehicles: Iterable[FreeVehicle], now: datetime) -> Plan:
     """Give as many jobs as possible a vehicle and times: people first, then more food."""
     jobs, vehicles = list(jobs), list(vehicles)
-    start = now.astimezone(IST).replace(second=0, microsecond=0)
-    if start < now:
-        start += timedelta(minutes=1)
-    free = [
-        max(ceil((vehicle.free_at - start).total_seconds() / 60), 0) for vehicle in vehicles
-    ]
+    start = _start(now)
+    free = [_ready(vehicle, start) for vehicle in vehicles]
 
     ready, waiting, impossible = [], [], []
     for job in jobs:
         openings = _openings(job, start)
-        soon = [(first, last) for first, last in openings if first <= MAX_WAIT_HOURS * 60]
+        soon = _soon(openings)
         if not _can_serve(job, vehicles, free, openings):
             impossible.append(job.match_id)
         elif not _can_serve(job, vehicles, free, soon):

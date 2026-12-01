@@ -1,10 +1,12 @@
 """Which open food should go where. No database here.
 
 An offer is possible when the receiver fits the tier and diet, and a suitable vehicle can
-get the food there while the receiver is open and before the deadline. A linear model then
-shares the food out without overfilling receivers or vehicles.
+get the food there while the receiver is open and before the deadline. An NGO with vehicles of
+its own is served only by those; everyone else by the shared ones. A linear model then shares
+the food out without overfilling receivers or vehicles.
 """
 
+from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
@@ -53,6 +55,7 @@ class Vehicle:
     kg: float
     lat: float
     lon: float
+    owner: int | None = None  # the NGO it belongs to; None is a shared vehicle
 
 
 @dataclass(frozen=True)
@@ -91,6 +94,12 @@ def travel_minutes(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return km / SPEED_KMH * 60
 
 
+def pool(receiver_id: int, owners: set[int]) -> int | None:
+    """Whose vehicles carry a receiver's food: its own if it has any (`owners` are those that
+    do), else the shared ones (None)."""
+    return receiver_id if receiver_id in owners else None
+
+
 def _arrival_at_open_door(earliest, receiver, deadline):
     """The first moment from `earliest` when the receiver is open, if before the deadline."""
     earliest = earliest.astimezone(IST)
@@ -126,16 +135,23 @@ def plan_offers(
     receivers: Iterable[Receiver],
     vehicles: Iterable[Vehicle],
     now: datetime,
-    committed: Mapping[str, float] | None = None,
+    committed: Mapping[tuple[int | None, str], float] | None = None,
 ) -> list[Offer]:
-    """Share free food among receivers. `committed` is kg already pending per vehicle need."""
-    receivers, vehicles, committed = list(receivers), list(vehicles), committed or {}
+    """Share free food among receivers.
+
+    `committed` is kg already pending, for each (vehicle owner, vehicle need).
+    """
+    receivers, committed = list(receivers), committed or {}
+    fleets = defaultdict(list)  # vehicle owner (None: shared) -> vehicles
+    for vehicle in vehicles:
+        fleets[vehicle.owner].append(vehicle)
+    owners = set(fleets) - {None}
     arcs = [
         (batch, receiver, *found)
         for batch in batches
         for receiver in receivers
         if min(batch.kg, receiver.kg) >= MIN_OFFER_KG and batch.deadline > now
-        if (found := _possible(batch, receiver, vehicles, now))
+        if (found := _possible(batch, receiver, fleets.get(pool(receiver.id, owners), []), now))
     ]
     if not arcs:
         return []
@@ -157,19 +173,28 @@ def plan_offers(
     for one in {receiver for _, receiver, *_ in arcs}:
         problem += total(lambda batch, receiver: receiver == one) <= one.kg
 
-    needs = {vehicle_need(batch.tier, batch.category) for batch, *_ in arcs}
-    # An insulated load also takes room in the food fleet as a whole.
-    for fleet, loads in (
-        ("insulated", {"insulated"}),
-        ("food", {"insulated", "food"}),
-        ("waste", {"waste"}),
-    ):
-        if needs & loads:
-            room = sum(vehicle.kg for vehicle in vehicles if suits(vehicle, fleet))
-            room -= sum(committed.get(load, 0) for load in loads)
-            problem += total(
-                lambda batch, receiver: vehicle_need(batch.tier, batch.category) in loads
-            ) <= max(room, 0)
+    # Each owner's vehicles, and the shared ones, hold only so much.
+    for owner in {pool(receiver.id, owners) for _, receiver, *_ in arcs}:
+        theirs = {
+            receiver.id for _, receiver, *_ in arcs if pool(receiver.id, owners) == owner
+        }
+        needs = {
+            vehicle_need(batch.tier, batch.category)
+            for batch, receiver, *_ in arcs if receiver.id in theirs
+        }
+        # An insulated load also takes room in the food fleet as a whole.
+        for fleet, loads in (
+            ("insulated", {"insulated"}),
+            ("food", {"insulated", "food"}),
+            ("waste", {"waste"}),
+        ):
+            if needs & loads:
+                room = sum(vehicle.kg for vehicle in fleets[owner] if suits(vehicle, fleet))
+                room -= sum(committed.get((owner, load), 0) for load in loads)
+                problem += total(
+                    lambda batch, receiver: receiver.id in theirs
+                    and vehicle_need(batch.tier, batch.category) in loads
+                ) <= max(room, 0)
 
     # Three stages, each keeping what the one before it reached.
     stages = [(pulp.lpSum(amounts), pulp.LpMaximize)]

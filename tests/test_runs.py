@@ -31,7 +31,7 @@ def add_receiver(conn, id, type="ngo", kg=100, lon=77.60):
 
 
 def add_van(conn):
-    conn.execute("INSERT INTO vehicles VALUES (1, 'Sample Van 1', 500, 1, 'food', 12.97, 77.59)")
+    conn.execute("INSERT INTO vehicles VALUES (1, 'Sample Van 1', 500, 1, 'food', 12.97, 77.59, NULL)")
 
 
 def add_batch(conn, id=1, tier="people", category="cooked_meal", kg=20,
@@ -94,7 +94,7 @@ def test_pending_offers_use_up_a_receivers_room():
 
 def test_food_that_missed_its_deadline_no_longer_takes_up_room():
     conn = database()
-    conn.execute("INSERT INTO vehicles VALUES (1, 'Sample Van 1', 20, 1, 'food', 12.97, 77.59)")
+    conn.execute("INSERT INTO vehicles VALUES (1, 'Sample Van 1', 20, 1, 'food', 12.97, 77.59, NULL)")
     add_receiver(conn, 1, kg=20)
     add_batch(conn, 1, category="bread", cooked=NOW - timedelta(hours=5))
     conn.execute(
@@ -239,3 +239,18 @@ def test_every_sample_offer_meets_the_rules():
     assert loads["insulated"] <= room("food", only_insulated=True) + 0.01
     assert loads["insulated"] + loads["food"] <= room("food") + 0.01
     assert loads["waste"] <= room("waste") + 0.01
+
+
+def test_pending_food_of_an_ngo_with_its_own_van_fills_only_that_van():
+    conn = database()
+    add_van(conn)  # shared, 500 kg
+    add_receiver(conn, 1)
+    add_receiver(conn, 2, lon=77.70)
+    conn.execute(
+        "INSERT INTO vehicles VALUES (2, 'Sample Van 2', 25, 1, 'food', 12.97, 77.60, 1)"
+    )
+    add_batch(conn, 1)
+    run_matching(conn, NOW)
+    add_batch(conn, 2)
+    run_matching(conn, NOW)
+    assert matches(conn) == [(1, 1, 20, "offered"), (2, 1, 5, "offered"), (2, 2, 15, "offered")]

@@ -44,6 +44,20 @@ ICONS = {
 }
 
 
+# A long name stops at this width, so the amounts beside it stay in view. An opened cell
+# shows the whole name.
+NAME_WIDTHS = {
+    column: st.column_config.TextColumn(width="medium")
+    for column in ("Supplier", "From", "To", "Place", "Driver", "NGO")
+}
+
+
+def table(rows, rows_shown: int | None = None) -> None:
+    """A table; with `rows_shown`, a longer one scrolls inside that height."""
+    height = "auto" if rows_shown is None or len(rows) <= rows_shown else 36 * (rows_shown + 1)
+    st.dataframe(rows, hide_index=True, column_config=NAME_WIDTHS, height=height)
+
+
 def card(key: str):
     """A bordered card; its key lets the stylesheet draw it (ui/style.py)."""
     return st.container(border=True, key=f"card_{key}")
@@ -74,14 +88,18 @@ def clock(moment: datetime, now: datetime) -> str:
     return f"{moment:%H:%M}{day}"
 
 
+def span(minutes: int) -> str:
+    hours, rest = divmod(max(minutes, 0), 60)
+    return f"{hours} h {rest} min" if hours else f"{rest} min"
+
+
 def time_left(deadline: datetime, now: datetime) -> tuple[str, str]:
     """(words, colour). Thresholds from design.md: under 30 red, up to 60 orange."""
     minutes = int((deadline - now).total_seconds() // 60)
     if minutes <= 0:
         return "past the deadline", "red"
-    hours, rest = divmod(minutes, 60)
-    words = f"{hours} h {rest} min left" if hours else f"{rest} min left"
-    return words, "red" if minutes < 30 else "orange" if minutes <= 60 else "gray"
+    colour = "red" if minutes < 30 else "orange" if minutes <= 60 else "gray"
+    return f"{span(minutes)} left", colour
 
 
 def is_urgent(deadline: str, now: datetime) -> bool:

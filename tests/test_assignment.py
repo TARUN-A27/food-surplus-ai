@@ -22,6 +22,11 @@ def van(kg=500, insulated=True, use="food"):
     return Vehicle(use, insulated, kg, 12.97, 77.59)
 
 
+def own(owner, kg=500, insulated=True):
+    """A van that belongs to one NGO."""
+    return Vehicle("food", insulated, kg, 12.97, 77.59, owner)
+
+
 def sent(offers):
     return {(offer.batch_id, offer.receiver_id): offer.kg for offer in offers}
 
@@ -98,7 +103,7 @@ def test_an_excluded_receiver_is_skipped():
 
 
 def test_pending_loads_use_up_vehicle_capacity():
-    offers = plan_offers([batch()], [receiver()], [van(kg=20)], NOW, committed={"insulated": 15})
+    offers = plan_offers([batch()], [receiver()], [van(kg=20)], NOW, committed={(None, "insulated"): 15})
     assert sent(offers) == {(1, 1): 5}
 
 
@@ -113,3 +118,41 @@ def test_a_remainder_just_under_half_a_meal_is_not_offered():
 
 def test_travel_time_assumes_25_km_per_hour():
     assert travel_minutes(0, 0, 25 / 111.195, 0) == pytest.approx(60, abs=0.1)
+
+
+def test_an_ngos_own_van_serves_it():
+    assert sent(plan_offers([batch()], [receiver(1)], [own(1)], NOW)) == {(1, 1): 20}
+
+
+def test_an_ngo_with_its_own_van_gets_only_food_that_van_can_carry():
+    # Cooked food needs insulation, and a shared insulated van does not stand in.
+    assert plan_offers([batch()], [receiver(1)], [own(1, insulated=False), van()], NOW) == []
+
+
+def test_another_ngos_van_never_counts():
+    assert plan_offers([batch()], [receiver(2)], [own(1)], NOW) == []
+
+
+def test_an_ngo_without_a_van_of_its_own_uses_the_shared_ones():
+    offers = plan_offers([batch()], [receiver(2)], [own(1), van()], NOW)
+    assert sent(offers) == {(1, 2): 20}
+
+
+def test_a_shelter_never_uses_an_ngos_van():
+    bread, shelter = batch(tier="animals", category="bread"), receiver(5, type="animal_shelter")
+    assert plan_offers([bread], [shelter], [own(1)], NOW) == []
+
+
+def test_an_ngo_is_offered_no_more_than_its_own_vans_hold():
+    near, far = receiver(1), receiver(2, lon=77.70)
+    offers = plan_offers([batch(kg=50)], [near, far], [own(1, kg=15), van()], NOW)
+    assert sent(offers) == {(1, 1): 15, (1, 2): 35}
+
+
+def test_pending_food_counts_against_the_vans_that_carry_it():
+    near, far = receiver(1), receiver(2, lon=77.70)
+    offers = plan_offers(
+        [batch(kg=60)], [near, far], [own(1, kg=20), van(kg=20)], NOW,
+        committed={(1, "insulated"): 15},
+    )
+    assert sent(offers) == {(1, 1): 5, (1, 2): 20}

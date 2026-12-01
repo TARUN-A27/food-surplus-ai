@@ -21,7 +21,7 @@ def database(capacity=100):
         " '00:00', '23:59', 'any')",
         (capacity,),
     )
-    conn.execute("INSERT INTO vehicles VALUES (1, 'Sample Van 1', 500, 1, 'food', 12.97, 77.59)")
+    conn.execute("INSERT INTO vehicles VALUES (1, 'Sample Van 1', 500, 1, 'food', 12.97, 77.59, NULL)")
     conn.commit()
     return conn
 

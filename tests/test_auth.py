@@ -277,3 +277,11 @@ def test_the_saved_file_lists_every_login_and_is_not_tracked(accounts):
         assert account["username"] in text and account["password"] in text
     ignored = (Path(__file__).resolve().parent.parent / ".gitignore").read_text()
     assert auth.LOGINS_FILE.name in ignored.splitlines()
+
+
+def test_demo_drivers_drive_vans_that_belong_to_ngos(conn, accounts):
+    for name in ("driver1", "driver2"):
+        [owner] = conn.execute(
+            "SELECT receiver_id FROM vehicles WHERE id = ?", (accounts[name]["party_id"],)
+        ).fetchone()
+        assert owner is not None

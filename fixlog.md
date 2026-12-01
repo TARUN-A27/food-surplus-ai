@@ -52,6 +52,33 @@ rediscovers them.
   Redeployed the same day: the live logs then held no errors, including at session starts. The
   signed-in screens were not checked on the live address (no password is typed there by Claude).
 
+### 2026-12-01: a laptop's guessed location moved the driver 96 km (Claude)
+- **Symptom:** sharing from a laptop saved a position accurate to about 96 km; screens took it
+  as where the van was.
+- **Root cause:** only a position's age was checked, never its accuracy.
+- **Fix:** `route.tracking.usable` also requires 500 m or better; supplier, receiver, driver
+  and planner use it (`ui/live.py`, `ui/driver.py`, `route/runs.py`).
+- **Verify:** `tests/test_tracking.py` (accurate and recent); `tests/test_flows.py` (rough
+  position).
+
+### 2026-12-01: after a pickup the driver saw "0.0 km" to the drop-off (Claude)
+- **Symptom:** with no usable position, "0.0 km, about 0 min from your vehicle's start" after
+  marking a pickup, when the van's base was at the receiver.
+- **Root cause:** without a position the distance always started at the vehicle's base, even
+  after the driver had driven to a pickup.
+- **Fix:** it starts at the last pickup, else the base (`ui/driver.py`).
+- **Verify:** `tests/test_flows.py` (after a pickup with no good position).
+
+### 2026-12-01: the driver picker kept saying "4 waiting" after the pickups were accepted (Claude)
+- **Symptom:** on Coordinator, Routes, after Accept the closed picker still read "4 waiting"
+  while the screen below said nothing was waiting for that driver.
+- **Root cause:** Streamlit 1.67 keeps showing a keyed selectbox's old words when only
+  `format_func` changes their text. AppTest reads the new words, so no test saw it.
+- **Fix:** the picker holds only the vehicle and its NGO; the counts are a table above it
+  (`ui/dispatch.py`).
+- **Verify:** `tests/test_app.py`: the drivers with pickups are listed and the list follows an
+  accept. In a browser, accept and read the picker.
+
 ### 2026-12-01: a spoken food and its amount disappeared (Claude)
 - **Symptom:** two foods of 10 kg said in one recording; the check screen had no 10 kg of
   biryani, and the "You also said" warning named one 10 kg instead of two.

@@ -12,7 +12,7 @@ import pydeck  # installed with streamlit; st.map cannot refit its view when the
 import streamlit as st
 
 from intake.units import IST
-from route.tracking import arrivals, fresh, remaining_stops
+from route.tracking import arrivals, fresh, remaining_stops, usable
 from store import queries
 from store.db import connect
 from ui.common import clock
@@ -78,11 +78,12 @@ def van(path: str, match_id: int, kind: str) -> None:
     if kind == "dropoff":
         st.caption(f"Picked up {clock(picked_up, now)}." if picked_up else "Not picked up yet.")
     planned = datetime.fromisoformat(match["pickup_at" if kind == "pickup" else "deliver_at"])
-    if not fresh(position, now):
-        st.caption(
-            f"The driver is not sharing a location."
-            f" Planned {PLACE[kind]} {clock(planned, now)}."
+    if not usable(position, now):
+        why = (
+            "The driver's location is too rough to show." if fresh(position, now)
+            else "The driver is not sharing a location."
         )
+        st.caption(f"{why} Planned {PLACE[kind]} {clock(planned, now)}.")
         return
     eta = arrivals(position["lat"], position["lon"], stops, now)[(match_id, kind)]
     minutes = max(round((eta - now).total_seconds() / 60), 0)
