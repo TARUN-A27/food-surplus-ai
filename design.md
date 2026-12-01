@@ -98,8 +98,8 @@ Figures in the "Deliver by" time and the Impact legend are tabular.
 
 | # | Screen | Shows | Main action | Empty or error state | FR |
 |---|---|---|---|---|---|
-| 1 | Supplier: Post surplus | Three steps beside "Your batch so far" (below it on a phone): **Who it's for** (three large choices, then "Or say it all" with a language choice and a microphone that stops by itself); **The food** (message box, photo, category, diet, quantity, cooked at, storage); **Check and confirm** (the large "Deliver by", the tier's ticks) | Continue, then Confirm batch | Continue names everything missing; a refused batch says why | 2 to 8, 24, 25, 27, 28 |
-| 1a | Supplier: Check what I heard | The language and words heard, then a card per food (its words, who it is for, category, diet, quantity, cooked at, storage, deadline, "Leave this out") and the safety ticks for each tier; a time said fills "Cooked at", one said for another food is offered as "Use 13:00", and a later time chosen is warned about | Post N batches (all or none), Back | "I didn't hear anything."; each food says what is missing | 29 |
+| 1 | Supplier: Post surplus | Three steps beside "Your batch so far" (below it on a phone): **Who it's for** (three large choices, then "Or say it all" with a language choice and a microphone that stops by itself); **The food** (message box, photo, category, diet, quantity, cooked at, storage, then any added foods, each under a divider with its own photo box, and "Add another food"); **Check and confirm** (the large "Deliver by", or on a phone a line for each food with its deadline; the ticks of each tier) | Continue, then Confirm batch or Confirm N batches | Continue names everything missing, food by food; a refused batch says why | 2 to 8, 24, 25, 27, 28, 41 |
+| 1a | Supplier: Check what I heard | The language and words heard, then a card per food (its words, a photo box, who it is for, category, diet, quantity, cooked at, storage, deadline, "Leave this out"), "Add another food" and the safety ticks for each tier; a time said fills "Cooked at", one said for another food is offered as "Use 13:00", and a later time chosen is warned about | Post N batches (all or none), Back | "I didn't hear anything."; each food says what is missing | 37, 41 |
 | 2 | Supplier: My donations | 20 batches, open ones first, as cards two to a row: tier, status, deadline, who has it, pickup time and vehicle; the move-down box on a missed one | none | "No donations yet. Post your first surplus." | 9, 26 |
 | 3 | Receiver: Incoming food | Offers as cards, nearest deadline first, with food, donor, travel time and time to answer; beside them "Accepted" (each with its driver, or "No driver yet") and "Your needs today" | Accept (Reject beside it); Confirm received | "No offers right now." | 11 to 13 |
 | 4 | Receiver: My needs | Receiver type, capacity, diet (NGOs), receiving hours, in one card | Save needs | A refused value says why | 10 |
@@ -129,7 +129,8 @@ Why a batch has no match (FR-21) and the route map (FR-22) are not built.
 | Move to animals, Move to compost | Moving a batch down a tier |
 | Suggested | A field filled from the message, photo or speech, to be checked |
 | Or say it all | The recorder for several foods at once |
-| Leave this out | A food heard that should not be posted |
+| Leave this out | A food that should not be posted |
+| Add another food | One more food to post with the rest: a second dish, or one the recording missed |
 | Speak in | The language the supplier will speak: English, தமிழ், हिन्दी |
 | Tap to speak, Stop | The microphone; it also stops by itself after a pause |
 | Not sure, please choose | A field left empty, with a guess if there is one |

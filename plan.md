@@ -157,7 +157,7 @@ Known gaps from the Phase 5 review:
   later loads use the saved copy without asking the network. It turns a phone photo upright from
   its rotation tag. Scored on 134 food photos (60 and 74), below. Its test with the real model runs only
   where the model is already downloaded.
-- [x] Photo upload on Post surplus (`ui/supplier.py`): fills only empty fields it is sure
+- [x] Photo upload on Post surplus (`ui/food_photo.py`, also on each food card): fills only empty fields it is sure
   about (0.75 or more, the same line that shows the "Not sure" warning), never veg, so it never
   replaces a typed message or the person's choice. It shows the confidence, and a low one
   asks the person to check. A photo that does not look like food fills nothing and says so. It
@@ -549,6 +549,13 @@ read: "before 2 hours" as a cooked time ("2 hours ago" is), and amounts whose un
 Mishearing (2026-12-01): the recorder now filters before downsampling with the browser's noise
 and echo filters off, Whisper searches five ways, and "letters" is read as litres. Checked
 with test sounds; the user's voice decides whether it helps.
+
+Asked for on 2026-12-01 (FR-41): **Add another food** on the typed form and the check screen,
+and a photo box on every food card.
+
+- [x] Built; tried in the app with a drawn picture (the real model ran on a card) and two
+  foods confirmed together on a copy of the database
+- [ ] The user tries it with real food photos
 
 ## Phase 12: NGO drivers and dispatch
 
