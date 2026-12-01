@@ -4,6 +4,7 @@ The hosted app turns logins on with FOOD_AUTH=on (see app.py). Create the demo a
 loading the sample data, with: uv run python -m store.auth
 """
 
+import base64
 import hashlib
 import hmac
 import os
@@ -18,6 +19,7 @@ from store.db import DATA_DIR, LOGIN_ROLES, open_database
 
 MAX_TRIES = 5  # wrong passwords in a row before the account waits
 LOCK_MINUTES = 5
+SESSION_HOURS = 12  # how long a browser stays signed in once the password was typed
 MAX_PASSWORD = 200
 SCRYPT = {"n": 2**14, "r": 8, "p": 1, "dklen": 32}  # 16 MiB and about 50 ms a try
 # Letters that cannot be mistaken for each other, so a password can be read off a phone.
@@ -94,6 +96,61 @@ def log_in(conn, username: str, password: str, now: datetime) -> dict:
         conn.execute(
             "UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = ?", (row["id"],)
         )
+    return find(conn, name)
+
+
+def _secret() -> bytes | None:
+    # Every copy of the app must share it: on a host that runs several, a reconnecting browser
+    # may reach one that never saw it sign in.
+    value = os.environ.get("FOOD_SESSION_SECRET") or os.environ.get("STREAMLIT_SERVER_COOKIE_SECRET")
+    return value.encode() if value else None
+
+
+def _sign(secret: bytes, name: str, expires: int, password_hash: str) -> str:
+    # The password hash is signed too, so a new password ends every older cookie.
+    message = f"sur-session|{expires}|{name}|{password_hash}".encode()
+    return hmac.new(secret, message, hashlib.sha256).hexdigest()
+
+
+def remember(conn, username: str, now: datetime) -> str | None:
+    """A cookie value that lets this browser back in without the password for SESSION_HOURS.
+
+    None when no secret is set: the app then asks for the password after every dropped connection.
+    """
+    row = conn.execute(
+        "SELECT username, password_hash FROM users WHERE username = ?", (username,)
+    ).fetchone()
+    secret = _secret()
+    if row is None or secret is None:
+        return None
+    expires = int(now.timestamp()) + SESSION_HOURS * 3600
+    signature = _sign(secret, row["username"], expires, row["password_hash"])
+    raw = f"{expires}|{row['username']}|{signature}"
+    return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+
+
+def recall(conn, token: str, now: datetime) -> dict | None:
+    """The account a cookie from remember() stands for, or None for anything else."""
+    secret = _secret()
+    if secret is None or not isinstance(token, str) or not token or len(token) > 512:
+        return None
+    try:
+        raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)).decode()
+        expires_text, rest = raw.split("|", 1)
+        name, signature = rest.rsplit("|", 1)
+        expires = int(expires_text)
+    except ValueError:  # not base64, not text, or not three parts
+        return None
+    if expires <= now.timestamp():
+        return None
+    row = conn.execute(
+        "SELECT username, password_hash FROM users WHERE username = ?", (name,)
+    ).fetchone()
+    if row is None:
+        return None
+    expected = _sign(secret, name, expires, row["password_hash"])
+    if not hmac.compare_digest(signature.encode(), expected.encode()):
+        return None
     return find(conn, name)
 
 

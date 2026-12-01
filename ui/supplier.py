@@ -1,11 +1,15 @@
+import base64
+import binascii
+import hashlib
 import importlib.util
 import math
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 import streamlit as st
 
-from intake import shelf_life
+from intake import model_client, shelf_life
 from intake.photo_classifier import CONFIDENCE, suggest
 from intake.photo_head import photo_scorer
 from intake.text_parser import MAX_CHARS, read_message
@@ -73,7 +77,95 @@ def render(conn, donor_id: int, now: datetime, voice_log) -> None:
 
 
 def _model_installed():
-    return all(importlib.util.find_spec(name) for name in ("torch", "transformers"))
+    """Whether a photo can be read: here, or on the model server."""
+    return model_client.configured() or all(
+        importlib.util.find_spec(name) for name in ("torch", "transformers")
+    )
+
+
+@dataclass(frozen=True)
+class _Picked:
+    """A photo chosen with the picker below, shaped like what st.file_uploader returns."""
+
+    file_id: str
+    data: bytes
+
+    def getvalue(self):
+        return self.data
+
+
+# On a host that runs several copies of the app (Vercel), a file uploader loses the file: it is kept
+# in the memory of the copy that got the upload, and the page may run on another. So there the
+# browser shrinks the photo (the model looks at 224 pixels, so 1024 is plenty) and sends it over
+# the page's own connection.
+_PICKER = st.components.v2.component(
+    "sur_photo_picker",
+    html=(
+        '<label class="pick"><input type="file" accept="image/jpeg,image/png">'
+        "<span>Choose or take a photo</span></label><p role=\"status\"></p>"
+    ),
+    css="""
+:host { display: block; }
+.pick { position: relative; display: inline-flex; align-items: center; min-height: 44px;
+  padding: 0 1rem; border-radius: 10px; border: 1px solid #111111; background: #FFFFFF;
+  color: #111111; font: inherit; font-weight: 500; cursor: pointer; touch-action: manipulation; }
+.pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.pick:focus-within { outline: 3px solid rgba(17, 17, 17, 0.5); outline-offset: 2px; }
+p { margin: 0.5rem 0 0; font-size: 0.875rem; color: #55585C; }
+""",
+    js="""
+export default function (component) {
+  const { parentElement, setTriggerValue } = component;
+  const input = parentElement.querySelector('input');
+  const status = parentElement.querySelector('p');
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    status.textContent = 'Reading the photo...';
+    try {
+      const picture = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const scale = Math.min(1, 1024 / Math.max(picture.width, picture.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(picture.width * scale));
+      canvas.height = Math.max(1, Math.round(picture.height * scale));
+      canvas.getContext('2d').drawImage(picture, 0, 0, canvas.width, canvas.height);
+      const data = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+      setTriggerValue('photo', { name: file.name, data });
+      status.textContent = file.name;
+    } catch (error) {
+      status.textContent = 'That file could not be read as a photo.';
+    }
+    input.value = '';
+  };
+}
+""",
+)
+MAX_PICKED = 12_000_000  # characters of base64, about 9 MB
+
+
+def _decode(text):
+    if not isinstance(text, str) or len(text) > MAX_PICKED:
+        return None
+    try:
+        return base64.b64decode(text, validate=True) or None
+    except (binascii.Error, ValueError):
+        return None
+
+
+def _chosen_photo():
+    """The photo the supplier chose, or None."""
+    if not model_client.configured():
+        return st.file_uploader(
+            "Photo of the food (optional)", type=["jpg", "jpeg", "png"], key="photo"
+        )
+    state = st.session_state
+    sent = _PICKER(key="photo_picker", on_photo_change=lambda: None).photo
+    if isinstance(sent, dict) and (data := _decode(sent.get("data"))):
+        state["picked"] = _Picked(hashlib.sha256(data).hexdigest(), data)
+    if state.get("picked") and st.button("Remove the photo", key="photo_remove"):
+        state.pop("picked")
+        st.rerun()  # so the button goes too
+    return state.get("picked")
 
 
 def _photo():
@@ -81,10 +173,12 @@ def _photo():
     if not _model_installed():
         st.caption("Photo suggestions are off. To turn them on: uv sync --extra photo")
         return None, False
-    photo = st.file_uploader(
-        "Photo of the food (optional)", type=["jpg", "jpeg", "png"], key="photo"
+    photo = _chosen_photo()
+    st.caption(
+        "Food photos only. The photo is sent to the model server, read there and not saved."
+        if model_client.configured()
+        else "Food photos only. The photo is read on this computer and not saved."
     )
-    st.caption("Food photos only. The photo is read on this computer and not saved.")
     state = st.session_state
     if photo is None:
         state.pop("photo_seen", None)
@@ -217,6 +311,21 @@ def _go(step):
     st.session_state["step"] = step
 
 
+@st.dialog("Posted")
+def _posted(words):
+    """A pop-up, so the confirmation is not missed. OK or the cross closes it."""
+    st.markdown(words)
+    if st.button("OK", type="primary", key="posted_ok"):
+        st.rerun()
+
+
+def _start_again():
+    """Back to step 1 with an empty form, as on a first visit. The photo is left as it is."""
+    keys = ["step", "tier", "message", "cooked", "storage", "filled", "reading", "missing", *FIELDS]
+    for key in [*keys, *(k for k in st.session_state if k.startswith("tick_"))]:
+        st.session_state.pop(key, None)
+
+
 def _to_confirm():
     """Move on only when the food is described; otherwise name everything still missing."""
     state = st.session_state
@@ -323,7 +432,8 @@ def _post(conn, donor_id, now, voice_log):
     step = st.session_state["step"]
     st.title(STEP_TITLES[step - 1])
     if posted := st.session_state.pop("posted", None):
-        st.success(posted)
+        st.success(posted)  # stays when the pop-up is closed with its cross; OK reruns and clears it
+        _posted(posted)
     style.show_only_step(step)
     main, side = st.columns([2, 1], gap="medium")
     with main:
@@ -369,8 +479,12 @@ def _post(conn, donor_id, now, voice_log):
                         )
                     except ValueError as error:
                         st.error(sentence(str(error)))
-                    else:
-                        st.success(f"Batch {batch_id} posted. Deliver by {clock(deadline, now)}.")
+                    else:  # say so on the first step of an empty form, so it cannot be posted twice
+                        st.session_state["posted"] = (
+                            f"Batch {batch_id} posted. Deliver by {clock(deadline, now)}."
+                        )
+                        _start_again()
+                        st.rerun()
             st.caption("Nothing is matched until you confirm.")
     with side, st.container(border=True, key="summary"):
         _summary(tier, category, diet, amount, in_meals, deadline, now)

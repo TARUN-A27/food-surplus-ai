@@ -16,6 +16,8 @@ from functools import cache
 
 import numpy as np
 
+from intake import model_client
+
 MODEL = "openai/whisper-large-v3-turbo"
 REVISION = "41f01f3fe87f28c78e2fbf8b568835947dd65ed9"
 # The languages a supplier can choose, by their own names.
@@ -35,7 +37,10 @@ class Heard:
 
 
 def installed() -> bool:
-    return all(importlib.util.find_spec(name) for name in ("torch", "transformers"))
+    """Whether words can be recognised: here, or on the model server."""
+    return model_client.configured() or all(
+        importlib.util.find_spec(name) for name in ("torch", "transformers")
+    )
 
 
 def _samples(recording):
@@ -73,7 +78,14 @@ def _load():
 
 
 def _recognise(audio, language):
-    """The words in the audio, written in `language`."""
+    """The words in the audio, written in `language`: on the model server when there is one."""
+    if model_client.configured():
+        return model_client.recognise(audio, language)
+    return recognise_here(audio, language)
+
+
+def recognise_here(audio, language):
+    """The same, with the model loaded in this process (the model server calls this)."""
     import torch
 
     processor, model = _load()

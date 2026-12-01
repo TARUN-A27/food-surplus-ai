@@ -14,6 +14,44 @@ rediscovers them.
 
 ---
 
+### 2026-12-01: a posted batch showed no clear message and left the filled form on screen (Claude)
+- **Symptom:** a supplier pressed Confirm batch; the page stayed on "Check and confirm" with the
+  form still filled and no message at the top (the success line sat under the button for one
+  run and was gone on the next). A second tap on Confirm posted the same food again.
+- **Root cause:** the typed flow in `ui/supplier.py` drew `st.success` inline and did nothing
+  else. Only the voice flow set `posted`, cleared its state and reran.
+- **Fix:** after a post the typed flow sets `posted`, clears the wizard's fields (`_start_again`,
+  the photo is left alone) and reruns: step 1, an empty form, the message at the top, and a
+  pop-up (`st.dialog`, `_posted`) with the same words and an OK. The voice flow's "Posted N
+  batches" message uses the same pop-up.
+- **Verify:** `tests/test_app.py::test_a_posted_batch_says_so_and_returns_to_an_empty_first_step`
+  walks the three steps, checks the message, the pop-up, the step and the empty fields, that OK
+  closes it, and that a second Confirm posts nothing. Also seen in a browser on a throwaway
+  database.
+
+### 2026-12-01: the first Vercel run signed people out every 5 minutes and could freeze for 15 s (Claude)
+- **Symptom:** on the live address a signed-in page fell back to the sign-in form at the 5-minute
+  connection cut, with the old "admin1 · Admin" bar still drawn above it; the Admin CSV buttons
+  gave 404; one page run waited 15 s and failed with a statement timeout.
+- **Root cause:** (1) Vercel's home folder is read-only and Streamlit saves an install id there
+  as each session starts. It failed (`Read-only file system` in the logs), so the session's first
+  message was never sent: the page learned no session id and could not resume or clear old
+  elements. (2) Every page run connected and ran `ALTER TABLE meta ENABLE ROW LEVEL SECURITY`,
+  which locks the table against readers; Postgres logged two connects queued behind one open
+  transaction until the 15 s timeout. (3) `st.download_button` keeps its file in one server's
+  memory; Vercel runs several copies and the request reached another. (4) A sign-in kept only in
+  one copy's memory is lost when the reconnect reaches another copy.
+- **Fix:** `serve.py` points HOME at /tmp when it cannot be written; `store/cloud.py` makes `meta`
+  only when it is missing; the Admin CSV is built in the browser (`ui/admin.py`); a signed
+  12-hour cookie (`store/auth.py` remember and recall, `ui/login.py`) restores the sign-in on
+  any copy. Needs `STREAMLIT_SERVER_COOKIE_SECRET` or `FOOD_SESSION_SECRET`.
+- **Verify:** `tests/test_serve.py` (home folder), `tests/test_cloud.py` (a new connection is not
+  held up), `tests/test_auth.py` and `tests/test_app.py` (the cookie), the Overview export test.
+  Run locally: with the home folder blocked the sign-in was lost at the first cut and kept after
+  the fix; killing the server and starting a new one left the open page signed in.
+  Redeployed the same day: the live logs then held no errors, including at session starts. The
+  signed-in screens were not checked on the live address (no password is typed there by Claude).
+
 ### 2026-12-01: a spoken food and its amount disappeared (Claude)
 - **Symptom:** two foods of 10 kg said in one recording; the check screen had no 10 kg of
   biryani, and the "You also said" warning named one 10 kg instead of two.

@@ -1,4 +1,5 @@
 import os
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -20,6 +21,9 @@ AUTH = os.environ.get("FOOD_AUTH", "off") == "on"
 VOICE_LOG = (
     DATA_DIR / "app.db" if cloud.is_url(DATABASE) else Path(DATABASE)
 ).with_name("voice_log.jsonl")
+if not os.access(VOICE_LOG.parent, os.W_OK):
+    # A host that cannot write beside the app (Vercel): /tmp lasts as long as that copy of the app.
+    VOICE_LOG = Path(tempfile.gettempdir()) / VOICE_LOG.name
 ROLES = ("Supplier", "Receiver", "Driver", "Coordinator", "Admin")
 
 

@@ -2,15 +2,18 @@
 name = "food-surplus-ai"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["streamlit", "pulp", "ortools"]
+dependencies = ["streamlit", "pulp", "ortools", "psycopg[binary]"]  # psycopg: the Supabase database; Vercel installs only these
 
 [project.optional-dependencies]
 photo = ["torch", "transformers"]  # CLIP photo suggestions: uv sync --extra photo
 voice = ["torch", "transformers"]  # Whisper voice intake: uv sync --extra voice
-cloud = ["psycopg[binary]"]  # Supabase database: uv sync --extra cloud
+cloud = ["psycopg[binary]"]  # also a main dependency now; kept so `uv sync --extra cloud` still works
 
 [dependency-groups]
 dev = ["pytest"]
+
+[tool.vercel]
+entrypoint = "serve:app"  # app.py is the Streamlit script, so name the web entry point
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

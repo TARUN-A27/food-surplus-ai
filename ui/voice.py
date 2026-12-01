@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 
 import streamlit as st
 
-from intake import shelf_life, speech
+from intake import model_client, shelf_life, speech
 from intake.spoken import plain
 from intake.text_parser import read_speech
 from intake.units import IST, meals_to_kg
@@ -60,7 +60,11 @@ def recorder(donor_id: int, now: datetime, log_path) -> None:
     recording = microphone.record(f"recorder_{state.get('voice_takes', 0)}")
     st.caption(
         "Say each food, how much, and when it was cooked. Your words are turned into text on"
-        " this computer and kept in a log here; the recording is not saved."
+        + (
+            " the model server; the recording is not saved."
+            if model_client.configured()
+            else " this computer and kept in a log here; the recording is not saved."
+        )
     )
     if recording is not None:
         _listen(recording, donor_id, language, state["tier"], now, log_path)
