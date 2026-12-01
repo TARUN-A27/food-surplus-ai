@@ -1,10 +1,12 @@
 import os
 import tempfile
+import threading
 from datetime import datetime
 from pathlib import Path
 
 import streamlit as st
 
+from intake import clip_scorer, model_client, speech
 from intake.units import IST
 from match.runs import refresh
 from store import cloud, queries
@@ -27,6 +29,23 @@ if not os.access(VOICE_LOG.parent, os.W_OK):
 ROLES = ("Supplier", "Receiver", "Driver", "Coordinator", "Admin")
 
 
+@st.cache_resource
+def _warm_models():
+    """Load the photo and voice models in the background as the first page opens, so the first
+    photo or recording is not the one that waits (the voice model takes over a minute to load).
+    Only with FOOD_WARM_MODELS=1, which run-local.ps1 sets. Once per server, not per visitor."""
+
+    def load():
+        for loader in (clip_scorer._load, speech._load):
+            try:
+                loader()
+            except Exception:  # noqa: BLE001 - a model that cannot load is reported where it is used
+                pass
+
+    threading.Thread(target=load, daemon=True).start()
+    return True
+
+
 def pick(label, rows, key, busy=()):
     """The top bar's picker. It opens on the first of `busy`: where there is something to do."""
     names = {row["id"]: row["name"] for row in rows}
@@ -43,6 +62,8 @@ def pick(label, rows, key, busy=()):
 
 st.set_page_config(page_title="sur⁺", layout="wide")
 style.inject()
+if os.environ.get("FOOD_WARM_MODELS") == "1" and not model_client.configured():
+    _warm_models()
 # The top bar: the name, the role, then which supplier or receiver.
 bar = st.container(
     key="topbar", horizontal=True, vertical_alignment="center",

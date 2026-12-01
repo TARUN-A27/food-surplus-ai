@@ -35,7 +35,21 @@ at most one request a second; its policy allows light non-commercial use) and dr
 lines when it does not answer. `FOOD_ROADS=off` keeps the app from asking; the map background
 still comes from the internet.
 
-Driver GPS on a phone: a browser gives a page its location only over HTTPS (or on this
+Everything on this computer, in one go: `.\run-local.ps1` (or the Desktop shortcut `sur+ (this PC)`)
+starts the app on http://localhost:8501 with the SQLite database (`data/app.db`, made on the first
+run and upgraded when the code moves on), the photo model (CLIP), the voice model (Whisper) and
+the text model (Ollama: `qwen3:4b-instruct-2507-q4_K_M` if it is installed, else any model that
+is, such as `llama3.1:8b`; with none, the word rules). It always runs the offline demo: it clears
+`FOOD_DB`, `FOOD_AUTH` and `FOOD_MODEL_URL`, so there is no sign-in and nothing goes to Supabase or
+a model server. The models load in the background once the first page opens
+(`FOOD_WARM_MODELS=1`), so the first photo or recording is quick after about two minutes, and
+Ollama is told to keep the text model for half an hour. Options: `-Phone` (shortcut `sur+ (phone
+too)`) also serves https on the Wi-Fi address for a driver's phone GPS, with a certificate made in
+`%USERPROFILE%\.sur-plus-https` for localhost and the current address (it is remade when the
+address changes); `-Rebuild` replaces `data/app.db` with fresh sample data; `-Port 8502`. Only the
+map background and the road line need the internet.
+
+Driver GPS on a phone by hand: a browser gives a page its location only over HTTPS (or on this
 computer), and the app listens on this computer only. For a demo on a network you trust, make
 a throwaway certificate and start the app on the network with it:
 

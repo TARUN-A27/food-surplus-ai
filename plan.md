@@ -446,10 +446,17 @@ sign-in page with 2 demo logins for each role.
 - [x] Photo and voice on Vercel: a model server (`modelserver/`, `intake/model_client.py`), and a
   photo picked in the page instead of uploaded when `FOOD_MODEL_URL` is set. Built and tested
   here, including the real server with the real models on this computer
-- [ ] Host the model server (a Hugging Face Space, steps in `skill.md`), set `FOOD_MODEL_URL` and
-  `FOOD_MODEL_TOKEN` on Vercel, redeploy, then try a photo and a recording on the live site
+- [ ] Host the model server for the live site, set `FOOD_MODEL_URL` and `FOOD_MODEL_TOKEN` on
+  Vercel, redeploy, then try a photo and a recording there. Not done: a free Hugging Face
+  Space is gone (Docker Spaces now need PRO, 402), and a free tunnel to a PC dropped twice in
+  about 30 minutes (`skill.md`). The live site's `FOOD_MODEL_URL` points at a dead tunnel
 - [ ] The team agrees the wording of NFR-5 (photos and recordings go to our own machines only)
 - [ ] A Docker host (Render or Railway) was not set up
+- [x] Everything on one computer (2026-12-01): `run-local.ps1` and two Desktop shortcuts start the
+  app with a SQLite database, CLIP, Whisper and an Ollama text model. Run in a browser here: a
+  typed message and a photo filled a batch, which was posted; matching, a driver's shared position
+  and the supplier's arrival time worked; Whisper heard a spoken list that the text model split
+  into foods. https for a phone's GPS (`-Phone`) answers on this PC; a real phone was not tried
 
 Known gaps, none of which breaks a rule:
 
