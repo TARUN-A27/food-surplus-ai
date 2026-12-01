@@ -160,7 +160,9 @@ def test_a_vehicles_use_is_fixed_but_its_capacity_is_free_until_a_delivery_is_pl
     manage.change_row(conn, "vehicles", row_id, {**VEHICLE, "capacity_kg": 90, "insulated": 0})
 
     make_match(conn, "accepted", vehicle=row_id)
-    assert manage.locked_columns(conn, "vehicles", row_id) == {"use", "capacity_kg", "insulated"}
+    assert manage.locked_columns(conn, "vehicles", row_id) == {
+        "use", "capacity_kg", "insulated", "receiver_id",
+    }
     with pytest.raises(ValueError, match="Capacity .* cannot change while a delivery is planned"):
         manage.change_row(conn, "vehicles", row_id, {**VEHICLE, "capacity_kg": 50, "insulated": 0})
     with pytest.raises(ValueError, match="Insulated cannot change while a delivery is planned"):
@@ -232,6 +234,49 @@ def test_refusals_hold_no_stored_name_so_a_name_cannot_inject_markdown(conn):
     with pytest.raises(ValueError) as refused:
         manage.remove_row(conn, "donors", row_id)
     assert "evil" not in str(refused.value) and "[" not in str(refused.value)
+
+
+def owner(conn, vehicle_id):
+    return conn.execute(
+        "SELECT receiver_id FROM vehicles WHERE id = ?", (vehicle_id,)
+    ).fetchone()[0]
+
+
+def test_a_vehicle_can_belong_to_an_ngo_and_become_shared_again(conn):
+    row_id = manage.add_row(conn, "vehicles", {**VEHICLE, "receiver_id": 2})
+    assert owner(conn, row_id) == 2
+    manage.change_row(conn, "vehicles", row_id, {**VEHICLE, "receiver_id": None})
+    assert owner(conn, row_id) is None
+
+
+@pytest.mark.parametrize(
+    "change, words",
+    [
+        ({"receiver_id": 21}, "Choose an NGO"),  # an animal shelter in the sample data
+        ({"receiver_id": 999}, "Choose an NGO"),
+        ({"receiver_id": 2, "use": "waste"}, "Only a food vehicle can belong to an NGO"),
+    ],
+)
+def test_a_wrong_owner_is_refused_and_nothing_is_added(conn, change, words):
+    before = count(conn, "vehicles")
+    with pytest.raises(ValueError, match=words):
+        manage.add_row(conn, "vehicles", {**VEHICLE, **change})
+    assert count(conn, "vehicles") == before
+
+
+def test_a_vehicles_ngo_is_fixed_while_a_delivery_is_planned(conn):
+    row_id = manage.add_row(conn, "vehicles", {**VEHICLE, "receiver_id": 2})
+    make_match(conn, "accepted", receiver=2, vehicle=row_id)
+    with pytest.raises(ValueError, match="NGO cannot change while a delivery is planned"):
+        manage.change_row(conn, "vehicles", row_id, {**VEHICLE, "receiver_id": None})
+    assert owner(conn, row_id) == 2
+
+
+def test_an_ngo_with_its_own_vehicle_cannot_be_removed(conn):
+    ngo = manage.add_row(conn, "receivers", RECEIVER)
+    manage.add_row(conn, "vehicles", {**VEHICLE, "receiver_id": ngo})
+    with pytest.raises(ValueError, match="This receiver is part of 1 vehicle, so it cannot"):
+        manage.remove_row(conn, "receivers", ngo)
 
 
 # --- clean-up of food ---
@@ -420,7 +465,7 @@ def test_the_overview_counts_each_kind(conn):
 
     assert counts["donors"] == 30
     assert counts["receivers:ngo"] == 20 and counts["receivers:animal_shelter"] == 5
-    assert counts["vehicles:food"] + counts["vehicles:waste"] == 8
+    assert (counts["vehicles:food"], counts["vehicles:waste"]) == (26, 2)
     assert counts["batches:open"] == 16 and counts["matches:accepted"] == 1
     assert counts["accounts:admin"] == 1
     assert "matches:received" not in counts

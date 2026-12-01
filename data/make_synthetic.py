@@ -15,7 +15,10 @@ COLUMNS = {
     "receivers": (
         "id", "name", "type", "lat", "lon", "capacity_kg", "opens", "closes", "accepts_diet",
     ),
-    "vehicles": ("id", "name", "capacity_kg", "insulated", "use", "start_lat", "start_lon"),
+    "vehicles": (
+        "id", "name", "capacity_kg", "insulated", "use", "start_lat", "start_lon",
+        "receiver_id",  # the NGO the driver belongs to; empty for a shared vehicle
+    ),
     "batches": (
         "id", "donor_id", "tier", "category", "diet", "quantity_kg",
         "cooked_minutes_ago", "storage", "feed_check",
@@ -68,16 +71,22 @@ def _receivers(rng):
     return [(number, *row) for number, row in enumerate(receivers, start=1)]
 
 
-def _vehicles(rng):
+def _vehicles(rng, receivers):
     vans = [
-        (n, f"Sample Van {n}", rng.choice((80, 120, 200)), int(n <= 3), "food", *_point(rng))
+        (n, f"Sample Van {n}", rng.choice((80, 120, 200)), int(n <= 3), "food", *_point(rng), "")
         for n in range(1, 7)
     ]
     trucks = [
-        (6 + n, f"Sample Truck {n}", rng.choice((300, 500)), 0, "waste", *_point(rng))
+        (6 + n, f"Sample Truck {n}", rng.choice((300, 500)), 0, "waste", *_point(rng), "")
         for n in range(1, 3)
     ]
-    return vans + trucks
+    # Each NGO's own van waits at its door. No random numbers: the batches must not change.
+    ngos = [row for row in receivers if row[2] == "ngo"]
+    own = [
+        (n, f"Sample Van {n}", 120, 1, "food", ngo[3], ngo[4], ngo[0])
+        for n, ngo in enumerate(ngos, start=len(vans) + len(trucks) + 1)
+    ]
+    return vans + trucks + own
 
 
 def _batches(rng):
@@ -94,10 +103,11 @@ def _batches(rng):
 
 def write_sample_data(data_dir: Path, seed: int = 42) -> None:
     rng = random.Random(seed)
+    donors, receivers = _donors(rng), _receivers(rng)
     tables = {
-        "donors": _donors(rng),
-        "receivers": _receivers(rng),
-        "vehicles": _vehicles(rng),
+        "donors": donors,
+        "receivers": receivers,
+        "vehicles": _vehicles(rng, receivers),
         "batches": _batches(rng),
     }
     for table, columns in COLUMNS.items():

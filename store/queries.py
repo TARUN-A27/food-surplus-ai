@@ -36,6 +36,10 @@ def vehicles(conn):
     return _all(conn, "SELECT * FROM vehicles ORDER BY id")
 
 
+def vehicle(conn, vehicle_id):
+    return conn.execute("SELECT * FROM vehicles WHERE id = ?", (vehicle_id,)).fetchone()
+
+
 def position(conn, vehicle_id):
     """A vehicle's latest GPS position, or None when its driver is not sharing."""
     return conn.execute(
@@ -84,6 +88,26 @@ def matches_for_receiver(conn, receiver_id):
 
 def all_matches(conn):
     return _all(conn, f"{MATCHES} ORDER BY m.id DESC")
+
+
+# Where each side of a match keeps its id.
+_PARTIES = {"donor_id": "b.donor_id", "receiver_id": "m.receiver_id", "vehicle_id": "m.vehicle_id"}
+
+
+def busy(conn, party, statuses) -> list[int]:
+    """The donors, receivers or vehicles that have a match in one of these statuses: those of
+    the first status first."""
+    column = _PARTIES[party]
+    found = []
+    for status in statuses:
+        rows = _all(
+            conn,
+            f"SELECT DISTINCT {column} AS id FROM matches m JOIN batches b ON b.id = m.batch_id"
+            f" WHERE m.status = ? AND {column} IS NOT NULL ORDER BY id",
+            status,
+        )
+        found += [row["id"] for row in rows if row["id"] not in found]
+    return found
 
 
 def confirmed_deliveries(conn):

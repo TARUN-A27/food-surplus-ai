@@ -15,6 +15,7 @@ from match.assignment import (
     Receiver,
     Vehicle,
     plan_offers,
+    pool,
     vehicle_need,
 )
 
@@ -103,20 +104,22 @@ def _vehicles(conn):
     return [
         Vehicle(
             row["use"], bool(row["insulated"]), row["capacity_kg"],
-            row["start_lat"], row["start_lon"],
+            row["start_lat"], row["start_lon"], row["receiver_id"],
         )
         for row in conn.execute("SELECT * FROM vehicles")
     ]
 
 
-def _pending_loads(conn):
+def _pending_loads(conn, owners):
+    """kg offered or accepted, for each (vehicle owner, vehicle need)."""
     loads = defaultdict(float)
     for row in conn.execute(
-        "SELECT b.tier, b.category, m.quantity_kg FROM matches m"
+        "SELECT m.receiver_id, b.tier, b.category, m.quantity_kg FROM matches m"
         " JOIN batches b ON b.id = m.batch_id"
         " WHERE m.status IN ('offered', 'accepted') AND b.status = 'open'"
     ):
-        loads[vehicle_need(row["tier"], row["category"])] += row["quantity_kg"]
+        need = vehicle_need(row["tier"], row["category"])
+        loads[pool(row["receiver_id"], owners), need] += row["quantity_kg"]
     return loads
 
 
@@ -134,9 +137,11 @@ def run_matching(conn: sqlite3.Connection, now: datetime) -> list[Offer]:
     with conn:
         _lapse_old_offers(conn, now)
         _expire_batches(conn, now)
+        vehicles = _vehicles(conn)
+        owners = {vehicle.owner for vehicle in vehicles} - {None}
         offers = plan_offers(
-            open_batches(conn), _receivers(conn, now), _vehicles(conn), now,
-            _pending_loads(conn),
+            open_batches(conn), _receivers(conn, now), vehicles, now,
+            _pending_loads(conn, owners),
         )
         conn.executemany(
             "INSERT INTO matches (batch_id, receiver_id, quantity_kg, offered_at)"

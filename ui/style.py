@@ -51,7 +51,8 @@ _CSS = """
   border-radius: 6px; padding: 2px 8px; margin: 0; white-space: nowrap; }
 .st-key-topbar [data-testid="stCaptionContainer"] p { margin: 0; }
 /* Touch targets of 44 px (design.md, accessibility). */
-button[data-testid^="stBaseButton"], .st-key-role button, [role="tab"],
+button[data-testid^="stBaseButton"], a[data-testid^="stBaseLinkButton"],
+.st-key-role button, [role="tab"],
 [data-testid="stNumberInputContainer"], [data-testid="stSelectbox"] [role="group"],
 [data-testid="stTimeInputTimeDisplay"] { min-height: 44px; }
 [data-testid="stRadioOption"], [data-testid="stCheckbox"] label { min-height: 44px;
